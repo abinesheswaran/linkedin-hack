@@ -1,0 +1,130 @@
+window.LinkedInScraper = window.LinkedInScraper || {};
+
+class JobDescriptionBatchService {
+  constructor(linkedInAdapter, panelSelectors) {
+    this.linkedInAdapter =
+      linkedInAdapter || new window.LinkedInScraper.LinkedInAdapter();
+    this.panelSelectors = panelSelectors || {
+      descriptionPanel:
+        'section.jobs-search__right-rail, div.jobs-search__job-details--wrapper, main',
+    };
+  }
+
+  resolveTargetCard(target, cards) {
+    if (!target || !Array.isArray(cards) || cards.length === 0) {
+      return null;
+    }
+
+    if (target.jobId) {
+      const byJobId = cards.find(
+        (card) => card.extractJobId() === target.jobId,
+      );
+      if (byJobId) {
+        return byJobId;
+      }
+    }
+
+    const index = Number(target.index);
+    if (Number.isInteger(index) && index >= 0 && index < cards.length) {
+      return cards[index];
+    }
+
+    return null;
+  }
+
+  normalizeDelayInputToMs(value) {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue) || numericValue < 0) {
+      return null;
+    }
+
+    // If a small value is provided, treat it as seconds for convenience.
+    if (numericValue > 0 && numericValue <= 120) {
+      return Math.round(numericValue * 1000);
+    }
+
+    return Math.round(numericValue);
+  }
+
+  resolveWaitAfterClickMs(settings) {
+    const explicitWaitMs = this.normalizeDelayInputToMs(
+      settings.waitAfterClickMs,
+    );
+    if (explicitWaitMs !== null) {
+      return explicitWaitMs;
+    }
+
+    // Backward compatibility with older option name.
+    const legacyDelayMs = this.normalizeDelayInputToMs(settings.clickDelayMs);
+    if (legacyDelayMs !== null) {
+      return legacyDelayMs;
+    }
+
+    const minWaitMs =
+      this.normalizeDelayInputToMs(settings.minWaitAfterClickMs) || 3000;
+    const maxWaitMs =
+      this.normalizeDelayInputToMs(settings.maxWaitAfterClickMs) || 5000;
+
+    const safeMin = Math.max(0, Math.min(minWaitMs, maxWaitMs));
+    const safeMax = Math.max(safeMin, Math.max(minWaitMs, maxWaitMs));
+    return Math.floor(Math.random() * (safeMax - safeMin + 1)) + safeMin;
+  }
+
+  async scrapeDescriptions(targets, options) {
+    const safeTargets = Array.isArray(targets) ? targets : [];
+    const settings = options || {};
+
+    const cards = this.linkedInAdapter.getJobCards();
+    const descriptionPanel = new window.LinkedInScraper.JobDescriptionPanel(
+      this.panelSelectors,
+      document,
+    );
+
+    const results = [];
+
+    for (const target of safeTargets) {
+      const card = this.resolveTargetCard(target, cards);
+      if (!card) {
+        continue;
+      }
+
+      const clicked = card.click();
+      if (!clicked) {
+        continue;
+      }
+
+      const waitAfterClickMs = this.resolveWaitAfterClickMs(settings);
+
+      if (settings.debug) {
+        console.info(
+          '[LinkedInScraper] Waiting before scrape:',
+          waitAfterClickMs,
+          'ms for jobId',
+          target.jobId || card.extractJobId(),
+        );
+      }
+
+      await card.delay(waitAfterClickMs);
+
+      const details = await descriptionPanel.extractDetails();
+      if (!details) {
+        continue;
+      }
+
+      results.push({
+        index: typeof target.index === 'number' ? target.index : null,
+        jobId: target.jobId || card.extractJobId(),
+        ...details,
+      });
+    }
+
+    return results;
+  }
+}
+
+window.LinkedInScraper.JobDescriptionBatchService = JobDescriptionBatchService;
+window.LinkedInScraper.scrapeJobDescriptionsByTargets =
+  async function scrapeJobDescriptionsByTargets(targets, options) {
+    const service = new window.LinkedInScraper.JobDescriptionBatchService();
+    return service.scrapeDescriptions(targets, options);
+  };

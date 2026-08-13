@@ -5,21 +5,49 @@ class StorageModule {
     this.storageKey = storageKey || 'linkedinScraperStore';
     window.LinkedInScraper.sharedStore = window.LinkedInScraper.sharedStore || {
       jobs: [],
+      uiState: this.getDefaultUiState(),
+    };
+  }
+
+  getDefaultUiState() {
+    return {
+      notInterestedCompanies: [],
+      totalNextClicks: 0,
+      totalPagesScraped: 0,
+      cyclesCompleted: 0,
+      currentCyclePagesScraped: 0,
+      lastPageScrapedAt: '',
+      isScraping: false,
     };
   }
 
   getDefaultStore() {
     return {
       jobs: [],
+      uiState: this.getDefaultUiState(),
     };
   }
 
   normalizeStoreShape(store) {
     const safeStore = store && typeof store === 'object' ? store : {};
     const jobs = Array.isArray(safeStore.jobs) ? safeStore.jobs : [];
+    const defaultUiState = this.getDefaultUiState();
+    const safeUiState =
+      safeStore.uiState && typeof safeStore.uiState === 'object'
+        ? safeStore.uiState
+        : {};
 
     return {
       jobs,
+      uiState: {
+        ...defaultUiState,
+        ...safeUiState,
+        notInterestedCompanies: Array.isArray(
+          safeUiState.notInterestedCompanies,
+        )
+          ? safeUiState.notInterestedCompanies
+          : [],
+      },
     };
   }
 
@@ -136,6 +164,7 @@ class StorageModule {
     });
 
     const updatedStore = {
+      ...currentStore,
       jobs: existingJobs.concat(jobsToInsert),
     };
 
@@ -150,6 +179,109 @@ class StorageModule {
   async getJobs() {
     const store = await this.readStore();
     return store.jobs;
+  }
+
+  async getJobCount() {
+    const jobs = await this.getJobs();
+    return jobs.length;
+  }
+
+  async updateUiState(patch) {
+    const currentStore = await this.readStore();
+    const currentUiState = currentStore.uiState || this.getDefaultUiState();
+    const patchObject = patch && typeof patch === 'object' ? patch : {};
+
+    const nextUiState = {
+      ...currentUiState,
+      ...patchObject,
+      notInterestedCompanies: Array.isArray(patchObject.notInterestedCompanies)
+        ? patchObject.notInterestedCompanies
+        : currentUiState.notInterestedCompanies,
+    };
+
+    const nextStore = {
+      ...currentStore,
+      uiState: nextUiState,
+    };
+
+    await this.writeStore(nextStore);
+    return nextUiState;
+  }
+
+  async getUiState() {
+    const store = await this.readStore();
+    return store.uiState || this.getDefaultUiState();
+  }
+
+  async addNotInterestedCompany(companyName) {
+    const normalizedName = String(companyName || '').trim();
+    if (!normalizedName) {
+      return this.getUiState();
+    }
+
+    const uiState = await this.getUiState();
+    const exists = uiState.notInterestedCompanies.some(
+      (name) => String(name).toLowerCase() === normalizedName.toLowerCase(),
+    );
+
+    if (exists) {
+      return uiState;
+    }
+
+    const updatedCompanies =
+      uiState.notInterestedCompanies.concat(normalizedName);
+    return this.updateUiState({ notInterestedCompanies: updatedCompanies });
+  }
+
+  async removeNotInterestedCompany(companyName) {
+    const normalizedName = String(companyName || '')
+      .trim()
+      .toLowerCase();
+    const uiState = await this.getUiState();
+
+    const updatedCompanies = uiState.notInterestedCompanies.filter(
+      (name) => String(name).toLowerCase() !== normalizedName,
+    );
+
+    return this.updateUiState({ notInterestedCompanies: updatedCompanies });
+  }
+
+  async markScrapeStarted() {
+    return this.updateUiState({
+      isScraping: true,
+      currentCyclePagesScraped: 0,
+    });
+  }
+
+  async markScrapeStopped() {
+    return this.updateUiState({
+      isScraping: false,
+    });
+  }
+
+  async recordPageScraped() {
+    const uiState = await this.getUiState();
+    return this.updateUiState({
+      totalPagesScraped: Number(uiState.totalPagesScraped || 0) + 1,
+      currentCyclePagesScraped:
+        Number(uiState.currentCyclePagesScraped || 0) + 1,
+      lastPageScrapedAt: new Date().toISOString(),
+    });
+  }
+
+  async recordNextClick() {
+    const uiState = await this.getUiState();
+    return this.updateUiState({
+      totalNextClicks: Number(uiState.totalNextClicks || 0) + 1,
+    });
+  }
+
+  async recordCycleCompleted() {
+    const uiState = await this.getUiState();
+    return this.updateUiState({
+      cyclesCompleted: Number(uiState.cyclesCompleted || 0) + 1,
+      isScraping: false,
+    });
   }
 }
 
@@ -166,4 +298,14 @@ window.LinkedInScraper.getStorageModule = function getStorageModule() {
 window.LinkedInScraper.getStoredJobs = async function getStoredJobs() {
   const storageModule = window.LinkedInScraper.getStorageModule();
   return storageModule.getJobs();
+};
+
+window.LinkedInScraper.getStoredJobCount = async function getStoredJobCount() {
+  const storageModule = window.LinkedInScraper.getStorageModule();
+  return storageModule.getJobCount();
+};
+
+window.LinkedInScraper.getScraperUiState = async function getScraperUiState() {
+  const storageModule = window.LinkedInScraper.getStorageModule();
+  return storageModule.getUiState();
 };

@@ -58,82 +58,81 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
       }
     }
 
-    const candidates = this.safeQueryAll('strong, span, p, li', panelElement)
-      .map((node, order) => {
-        const rawText = this.safeGetText(node);
-        const normalized = rawText.toLowerCase();
+    const semanticDetailsRoot = this.safeQuery(
+      '[data-sdui-screen="com.linkedin.sdui.flagshipnav.jobs.SemanticJobDetails"]',
+      panelElement,
+    );
 
-        const hasTimeSignal =
-          normalized.includes('just now') ||
-          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\s*ago\b/.test(
-            normalized,
-          ) ||
-          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\b/.test(normalized);
-
-        if (!hasTimeSignal) {
-          return null;
-        }
-
-        const isLikelyInsightsText =
-          normalized.includes('candidates who clicked apply') ||
-          normalized.includes('in the past day') ||
-          normalized.includes('applicants') ||
-          normalized === 'total';
-
-        const cleanText = this.normalizePostedTimeText(rawText);
-        if (!cleanText) {
-          return null;
-        }
-
-        let score = 0;
-        if (/\breposted\b/i.test(normalized)) {
-          score += 10;
-        }
-        if (
-          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\s*ago\b/.test(
-            normalized,
-          )
-        ) {
-          score += 6;
-        }
-        if (/\bposted\b/i.test(normalized)) {
-          score += 3;
-        }
-        if (normalized.includes('ago') || normalized.includes('just now')) {
-          score += 2;
-        }
-        if (isLikelyInsightsText) {
-          score -= 8;
-        }
-
-        return {
-          order,
-          score,
-          rawText,
-          cleanText,
-          isReposted: /\breposted\b/i.test(normalized),
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => {
-        if (b.score !== a.score) {
-          return b.score - a.score;
-        }
-
-        return a.order - b.order;
+    if (semanticDetailsRoot) {
+      const semanticStrongTags = this.safeQueryAll(
+        'strong',
+        semanticDetailsRoot,
+      );
+      const semanticStrongMatch = semanticStrongTags.find((element) => {
+        const text = this.safeGetText(element).toLowerCase();
+        return text.includes('ago') || text.includes('just now');
       });
 
-    const best = candidates[0];
-    if (!best) {
-      return {
-        postedTimeText: '',
-        isReposted: false,
-      };
+      const normalizedSemanticTime = this.normalizePostedTimeText(
+        semanticStrongMatch ? this.safeGetText(semanticStrongMatch) : '',
+      );
+      if (normalizedSemanticTime) {
+        return {
+          postedTimeText: normalizedSemanticTime,
+          isReposted: /\breposted\b/i.test(
+            semanticStrongMatch ? this.safeGetText(semanticStrongMatch) : '',
+          ),
+        };
+      }
     }
 
+    const metaElements = this.safeQueryAll('p, div', panelElement);
+    const headerMetaElement = metaElements.find((element) => {
+      const text = this.safeGetText(element);
+      const normalized = text.toLowerCase();
+
+      return (
+        text.includes('·') &&
+        (normalized.includes('ago') || normalized.includes('just now')) &&
+        !normalized.includes('similar jobs')
+      );
+    });
+
+    if (headerMetaElement) {
+      const rawMetaText = this.safeGetText(headerMetaElement);
+      const parts = rawMetaText.split('·');
+      const timePart = parts.find((part) => {
+        const normalizedPart = part.toLowerCase();
+        return (
+          normalizedPart.includes('ago') || normalizedPart.includes('just now')
+        );
+      });
+
+      const normalizedTime = this.normalizePostedTimeText(timePart);
+      if (normalizedTime) {
+        return {
+          postedTimeText: normalizedTime,
+          isReposted: /\breposted\b/i.test(rawMetaText),
+        };
+      }
+    }
+
+    const fallbackTimeElements = this.safeQueryAll(
+      'strong, span',
+      panelElement,
+    );
+    const firstTimeElement = fallbackTimeElements.find((element) => {
+      const text = this.safeGetText(element).toLowerCase();
+      return text.includes('ago') || text.includes('just now');
+    });
+
     return {
-      postedTimeText: best.cleanText,
-      isReposted: best.isReposted,
+      postedTimeText: this.normalizePostedTimeText(
+        firstTimeElement ? this.safeGetText(firstTimeElement) : '',
+      ),
+      isReposted: /\breposted\b/i.test(
+        firstTimeElement ? this.safeGetText(firstTimeElement) : '',
+      ),
     };
   }
 

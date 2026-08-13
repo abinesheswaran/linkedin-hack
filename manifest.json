@@ -24,6 +24,7 @@
         "content/business/core/JobCardFilterService.js",
         "content/business/core/JobDescriptionBatchService.js",
         "content/business/core/Orchestrator.js",
+        "content/ui/popup/ScraperScoreboardOverlay.js",
         "content/app/bootstrap.js"
       ],
       "run_at": "document_idle"

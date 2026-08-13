@@ -73,6 +73,40 @@ class JobCardFilterService {
     return null;
   }
 
+  matchesPostedAtLimit(postedAtText, postedAtLimit) {
+    const normalizedText = String(postedAtText || '')
+      .toLowerCase()
+      .trim();
+    if (!normalizedText) {
+      return false;
+    }
+
+    if (normalizedText.includes('just now') || normalizedText.includes('min')) {
+      return true;
+    }
+
+    if (!normalizedText.includes('hour') && !normalizedText.includes('hr')) {
+      return false;
+    }
+
+    const normalizedLimit = Number(postedAtLimit);
+    if (!Number.isFinite(normalizedLimit)) {
+      return true;
+    }
+
+    const hourMatch = normalizedText.match(/(\d+)\s*(hour|hr)s?/);
+    if (!hourMatch) {
+      return false;
+    }
+
+    const hourValue = Number.parseInt(hourMatch[1], 10);
+    if (Number.isNaN(hourValue)) {
+      return false;
+    }
+
+    return hourValue <= normalizedLimit;
+  }
+
   getClickTargets(filters) {
     const safeFilters = filters || {};
     const blockedCompanies = Array.isArray(safeFilters.companyNameNotIn)
@@ -95,21 +129,7 @@ class JobCardFilterService {
           return null;
         }
 
-        const postedAge = this.parsePostedAge(info.postedAt);
-        if (!postedAge) {
-          return null;
-        }
-
-        // Rule: minute jobs are always included. Hour jobs must be <= input hour limit.
-        if (
-          postedAge.unit === 'hour' &&
-          hasPostedAtHourLimit &&
-          postedAge.value > postedAtHourLimit
-        ) {
-          return null;
-        }
-
-        if (postedAge.unit !== 'minute' && postedAge.unit !== 'hour') {
+        if (!this.matchesPostedAtLimit(info.postedAt, postedAtHourLimit)) {
           return null;
         }
 

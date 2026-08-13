@@ -15,25 +15,94 @@ class JobCardComponent extends window.LinkedInScraper.BaseDOMAdapter {
   }
 
   getPostedAtText() {
-    const timeElements = this.safeQueryAll('strong, span', this.cardElement);
-    const timeElement = timeElements.find((element) => {
-      const text = this.safeGetText(element).toLowerCase();
-      return (
-        text.includes('ago') ||
-        text.includes('minute') ||
-        text.includes('hour') ||
-        text.includes('just now')
-      );
-    });
+    const candidates = this.safeQueryAll('strong, span, p', this.cardElement)
+      .map((element, order) => {
+        const rawText = this.safeGetText(element);
+        const normalized = rawText.toLowerCase();
 
-    if (!timeElement) {
+        const cleanTimeText = this.normalizePostedTimeText(rawText);
+        if (!cleanTimeText) {
+          return null;
+        }
+
+        let score = 0;
+        if (/\breposted\b/i.test(normalized)) {
+          score += 10;
+        }
+        if (/\b\d+\s*(minute|min|hour|hr)s?\s*ago\b/.test(normalized)) {
+          score += 8;
+        }
+        if (normalized.includes('just now')) {
+          score += 8;
+        }
+        if (/\bposted\b/i.test(normalized)) {
+          score += 3;
+        }
+        if (normalized.includes('applicants')) {
+          score -= 8;
+        }
+        if (normalized.includes('clicked apply')) {
+          score -= 8;
+        }
+
+        return {
+          order,
+          score,
+          cleanTimeText,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (b.score !== a.score) {
+          return b.score - a.score;
+        }
+
+        return a.order - b.order;
+      });
+
+    return candidates[0] ? candidates[0].cleanTimeText : '';
+  }
+
+  normalizePostedTimeText(text) {
+    const cleanedText = String(text || '')
+      .replace(/\n/g, ' ')
+      .replace(/\bposted\b\s*/i, '')
+      .replace(/\breposted\b\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+    if (!cleanedText) {
       return '';
     }
 
-    return this.safeGetText(timeElement)
-      .replace(/Posted\s*/i, '')
-      .replace(/\n/g, ' ')
-      .trim();
+    if (cleanedText.includes('just now')) {
+      return 'just now';
+    }
+
+    const agoMatch = cleanedText.match(
+      /(\d+)\s*(minute|min|hour|hr)s?\s*ago\b/,
+    );
+    if (agoMatch) {
+      const value = agoMatch[1];
+      const rawUnit = agoMatch[2];
+      const unit =
+        rawUnit === 'min' ? 'minute' : rawUnit === 'hr' ? 'hour' : rawUnit;
+      const suffix = Number(value) === 1 ? '' : 's';
+      return `${value} ${unit}${suffix} ago`;
+    }
+
+    const bareMatch = cleanedText.match(/(\d+)\s*(minute|min|hour|hr)s?\b/);
+    if (bareMatch) {
+      const value = bareMatch[1];
+      const rawUnit = bareMatch[2];
+      const unit =
+        rawUnit === 'min' ? 'minute' : rawUnit === 'hr' ? 'hour' : rawUnit;
+      const suffix = Number(value) === 1 ? '' : 's';
+      return `${value} ${unit}${suffix}`;
+    }
+
+    return '';
   }
 
   extractJobId() {

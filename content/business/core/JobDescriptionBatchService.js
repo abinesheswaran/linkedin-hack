@@ -1,7 +1,7 @@
 window.LinkedInScraper = window.LinkedInScraper || {};
 
 class JobDescriptionBatchService {
-  constructor(linkedInAdapter, panelSelectors, storageModule) {
+  constructor(linkedInAdapter, panelSelectors, storageModule, filterService) {
     this.linkedInAdapter =
       linkedInAdapter || new window.LinkedInScraper.LinkedInAdapter();
     this.panelSelectors = panelSelectors || {
@@ -10,6 +10,9 @@ class JobDescriptionBatchService {
     };
     this.storageModule =
       storageModule || window.LinkedInScraper.getStorageModule();
+    this.filterService =
+      filterService ||
+      new window.LinkedInScraper.JobCardFilterService(this.linkedInAdapter);
   }
 
   resolveTargetCard(target, cards) {
@@ -72,6 +75,49 @@ class JobDescriptionBatchService {
     return Math.floor(Math.random() * (safeMax - safeMin + 1)) + safeMin;
   }
 
+  buildDetailsSignature(details) {
+    if (!details || typeof details !== 'object') {
+      return '';
+    }
+
+    return [
+      details.companyName || '',
+      details.postedTimeText || '',
+      details.url || '',
+      details.applicantsCountText || '',
+      details.isReposted ? '1' : '0',
+    ].join('|');
+  }
+
+  async waitForUpdatedDetails(descriptionPanel, previousSignature, settings) {
+    const timeoutMs = Number.isFinite(Number(settings.detailsRefreshTimeoutMs))
+      ? Number(settings.detailsRefreshTimeoutMs)
+      : 7000;
+    const intervalMs = Number.isFinite(
+      Number(settings.detailsRefreshIntervalMs),
+    )
+      ? Number(settings.detailsRefreshIntervalMs)
+      : 350;
+
+    const startedAt = Date.now();
+    let lastDetails = null;
+
+    while (Date.now() - startedAt <= timeoutMs) {
+      const details = await descriptionPanel.extractDetails();
+      if (details) {
+        lastDetails = details;
+        const currentSignature = this.buildDetailsSignature(details);
+        if (!previousSignature || currentSignature !== previousSignature) {
+          return details;
+        }
+      }
+
+      await descriptionPanel.delay(intervalMs);
+    }
+
+    return lastDetails;
+  }
+
   async scrapeDescriptions(targets, options) {
     const safeTargets = Array.isArray(targets) ? targets : [];
     const settings = options || {};
@@ -89,6 +135,10 @@ class JobDescriptionBatchService {
       if (!card) {
         continue;
       }
+
+      const targetInfo = card.extractInfo();
+      const previousDetails = await descriptionPanel.extractDetails();
+      const previousSignature = this.buildDetailsSignature(previousDetails);
 
       const clicked = card.click();
       if (!clicked) {
@@ -108,8 +158,32 @@ class JobDescriptionBatchService {
 
       await card.delay(waitAfterClickMs);
 
-      const details = await descriptionPanel.extractDetails();
+      const details = await this.waitForUpdatedDetails(
+        descriptionPanel,
+        previousSignature,
+        settings,
+      );
       if (!details) {
+        continue;
+      }
+
+      const postedAtLimit = settings.filters
+        ? settings.filters.postedAt
+        : undefined;
+      if (
+        !this.filterService.matchesPostedAtLimit(
+          targetInfo ? targetInfo.postedAt : '',
+          postedAtLimit,
+        )
+      ) {
+        if (settings.debug) {
+          console.info(
+            '[LinkedInScraper] Skipping over-limit description for jobId',
+            target.jobId || card.extractJobId(),
+            'with card posted time',
+            targetInfo ? targetInfo.postedAt : '',
+          );
+        }
         continue;
       }
 

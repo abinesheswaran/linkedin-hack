@@ -26,6 +26,7 @@ window.LinkedInScraper = window.LinkedInScraper || {};
       'JobCardFilterService',
       'JobDescriptionBatchService',
       'ScrapeOrchestrator',
+      'ScraperScoreboardOverlay',
     ];
 
     const missingKeys = requiredKeys.filter(
@@ -47,6 +48,8 @@ window.LinkedInScraper = window.LinkedInScraper || {};
     window.LinkedInScraper.createAdapter = function createAdapter() {
       return new window.LinkedInScraper.LinkedInAdapter();
     };
+
+    window.LinkedInScraper.initScraperScoreboard();
 
     if (document && document.documentElement) {
       document.documentElement.setAttribute(

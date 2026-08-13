@@ -12,6 +12,7 @@ class ScrapeOrchestrator {
       new window.LinkedInScraper.JobDescriptionBatchService(
         this.linkedInAdapter,
       );
+    this.storageModule = window.LinkedInScraper.getStorageModule();
 
     this.isRunning = false;
     this.currentPage = 1;
@@ -63,10 +64,34 @@ class ScrapeOrchestrator {
     this.isRunning = true;
     this.currentPage = 1;
 
+    await this.storageModule.markScrapeStarted();
+
+    const uiState = await this.storageModule.getUiState();
+    const mergedBlockedCompanies = [
+      ...(Array.isArray(uiState.notInterestedCompanies)
+        ? uiState.notInterestedCompanies
+        : []),
+      ...(Array.isArray(safeFilters.companyNameNotIn)
+        ? safeFilters.companyNameNotIn
+        : []),
+    ];
+
+    const effectiveFilters = {
+      ...safeFilters,
+      companyNameNotIn: Array.from(
+        new Set(
+          mergedBlockedCompanies
+            .map((name) => String(name || '').trim())
+            .filter(Boolean),
+        ),
+      ),
+    };
+
     const allDescriptions = [];
+    let reachedLastPage = false;
 
     while (this.isRunning && this.currentPage <= maxPages) {
-      const targets = this.filterService.getClickTargets(safeFilters);
+      const targets = this.filterService.getClickTargets(effectiveFilters);
 
       if (settings.debug) {
         console.info(
@@ -78,18 +103,20 @@ class ScrapeOrchestrator {
       }
 
       const pageDescriptions =
-        await this.descriptionBatchService.scrapeDescriptions(
-          targets,
-          settings.descriptionOptions || {},
-        );
+        await this.descriptionBatchService.scrapeDescriptions(targets, {
+          ...(settings.descriptionOptions || {}),
+          filters: effectiveFilters,
+        });
 
       allDescriptions.push(...pageDescriptions);
+      await this.storageModule.recordPageScraped();
 
       if (!this.isRunning) {
         break;
       }
 
       if (this.linkedInAdapter.isLastPage()) {
+        reachedLastPage = true;
         if (settings.debug) {
           console.info(
             '[LinkedInScraper] Last page reached at page',
@@ -131,6 +158,8 @@ class ScrapeOrchestrator {
         break;
       }
 
+      await this.storageModule.recordNextClick();
+
       // After clicking next, wait 5-8s (default) for list and panel content to settle.
       const waitAfterNextClickMs = this.randomDelayMs(
         settings.minWaitAfterNextClickMs,
@@ -150,6 +179,12 @@ class ScrapeOrchestrator {
       await this.delay(waitAfterNextClickMs);
       this.currentPage += 1;
     }
+
+    if (reachedLastPage) {
+      await this.storageModule.recordCycleCompleted();
+    }
+
+    await this.storageModule.markScrapeStopped();
 
     this.isRunning = false;
     return allDescriptions;

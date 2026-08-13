@@ -158,6 +158,11 @@ class ScraperScoreboardOverlay {
         <button id="jhe-stop-btn" type="button">Stop</button>
       </div>
 
+      <div class="jhe-controls">
+        <button id="jhe-clear-storage-btn" type="button">Clear Storage</button>
+        <button id="jhe-reset-app-btn" type="button">Reset App</button>
+      </div>
+
       <div class="jhe-subtitle">Filter</div>
       <div class="jhe-row"><span>Posted Hour Limit</span></div>
       <input id="jhe-posted-hour-limit" type="number" min="0" step="1" value="3" />
@@ -291,6 +296,26 @@ class ScraperScoreboardOverlay {
     this.setStatusText(stopped ? 'Stop requested.' : 'No active scraper loop.');
   }
 
+  async onClearStorage() {
+    await this.storageModule.clearJobs();
+    this.setStatusText('Stored jobs cleared.');
+    await this.refresh();
+  }
+
+  async onResetApp() {
+    window.LinkedInScraper.stopScrapeLoop();
+    await this.storageModule.resetStore();
+
+    const root = this.ensureRoot();
+    const postedAtInput = root.querySelector('#jhe-posted-hour-limit');
+    if (postedAtInput) {
+      postedAtInput.value = '3';
+    }
+
+    this.setStatusText('App state reset.');
+    await this.refresh();
+  }
+
   bindEvents() {
     const root = this.ensureRoot();
 
@@ -301,6 +326,18 @@ class ScraperScoreboardOverlay {
     root.querySelector('#jhe-stop-btn').addEventListener('click', () => {
       this.onStop();
     });
+
+    root
+      .querySelector('#jhe-clear-storage-btn')
+      .addEventListener('click', async () => {
+        await this.onClearStorage();
+      });
+
+    root
+      .querySelector('#jhe-reset-app-btn')
+      .addEventListener('click', async () => {
+        await this.onResetApp();
+      });
 
     root
       .querySelector('#jhe-company-add-btn')

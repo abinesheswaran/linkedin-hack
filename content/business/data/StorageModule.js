@@ -186,6 +186,23 @@ class StorageModule {
     return jobs.length;
   }
 
+  async clearJobs() {
+    const currentStore = await this.readStore();
+    const nextStore = {
+      ...currentStore,
+      jobs: [],
+    };
+
+    await this.writeStore(nextStore);
+    return nextStore;
+  }
+
+  async resetStore() {
+    const defaultStore = this.getDefaultStore();
+    await this.writeStore(defaultStore);
+    return defaultStore;
+  }
+
   async updateUiState(patch) {
     const currentStore = await this.readStore();
     const currentUiState = currentStore.uiState || this.getDefaultUiState();
@@ -303,6 +320,16 @@ window.LinkedInScraper.getStoredJobs = async function getStoredJobs() {
 window.LinkedInScraper.getStoredJobCount = async function getStoredJobCount() {
   const storageModule = window.LinkedInScraper.getStorageModule();
   return storageModule.getJobCount();
+};
+
+window.LinkedInScraper.clearStoredJobs = async function clearStoredJobs() {
+  const storageModule = window.LinkedInScraper.getStorageModule();
+  return storageModule.clearJobs();
+};
+
+window.LinkedInScraper.resetScraperStore = async function resetScraperStore() {
+  const storageModule = window.LinkedInScraper.getStorageModule();
+  return storageModule.resetStore();
 };
 
 window.LinkedInScraper.getScraperUiState = async function getScraperUiState() {

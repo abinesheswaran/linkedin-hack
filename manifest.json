@@ -9,15 +9,15 @@
     {
       "matches": ["<all_urls>"],
       "js": [
-        "content/BaseDOMAdapter.js",
-        "content/contracts/DomAdapterContracts.js",
-        "content/JobCardComponent.js",
-        "content/JobDescriptionPanel.js",
-        "content/ApplyButtonComponent.js",
-        "content/JobListAdapter.js",
-        "content/NextButtonAdapter.js",
-        "content/LinkedInAdapter.js",
-        "content/bootstrap.js"
+        "content/interactive/adapters/BaseDOMAdapter.js",
+        "content/interactive/contracts/DomAdapterContracts.js",
+        "content/interactive/adapters/JobCardComponent.js",
+        "content/interactive/adapters/JobDescriptionPanel.js",
+        "content/interactive/adapters/ApplyButtonComponent.js",
+        "content/interactive/adapters/JobListAdapter.js",
+        "content/interactive/adapters/NextButtonAdapter.js",
+        "content/interactive/adapters/LinkedInAdapter.js",
+        "content/app/bootstrap.js"
       ],
       "run_at": "document_idle"
     }

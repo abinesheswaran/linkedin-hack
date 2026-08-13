@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "LinkedIn job scraping adapters and pagination utilities.",
   "permissions": ["storage", "activeTab", "scripting"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "host_permissions": ["<all_urls>"],
   "content_scripts": [
     {
@@ -17,6 +20,7 @@
         "content/interactive/adapters/JobListAdapter.js",
         "content/interactive/adapters/NextButtonAdapter.js",
         "content/interactive/adapters/LinkedInAdapter.js",
+        "content/business/data/StorageModule.js",
         "content/business/core/JobCardFilterService.js",
         "content/business/core/JobDescriptionBatchService.js",
         "content/app/bootstrap.js"

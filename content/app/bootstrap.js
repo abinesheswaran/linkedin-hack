@@ -22,6 +22,7 @@ window.LinkedInScraper = window.LinkedInScraper || {};
       'JobListAdapter',
       'NextButtonAdapter',
       'LinkedInAdapter',
+      'StorageModule',
       'JobCardFilterService',
       'JobDescriptionBatchService',
     ];

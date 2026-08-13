@@ -1,13 +1,15 @@
 window.LinkedInScraper = window.LinkedInScraper || {};
 
 class JobDescriptionBatchService {
-  constructor(linkedInAdapter, panelSelectors) {
+  constructor(linkedInAdapter, panelSelectors, storageModule) {
     this.linkedInAdapter =
       linkedInAdapter || new window.LinkedInScraper.LinkedInAdapter();
     this.panelSelectors = panelSelectors || {
       descriptionPanel:
         'section.jobs-search__right-rail, div.jobs-search__job-details--wrapper, main',
     };
+    this.storageModule =
+      storageModule || window.LinkedInScraper.getStorageModule();
   }
 
   resolveTargetCard(target, cards) {
@@ -116,6 +118,18 @@ class JobDescriptionBatchService {
         jobId: target.jobId || card.extractJobId(),
         ...details,
       });
+    }
+
+    if (settings.persistToStore !== false) {
+      const persistResult = await this.storageModule.upsertJobsByUrl(results);
+      if (settings.debug) {
+        console.info(
+          '[LinkedInScraper] Storage upsert complete. Inserted:',
+          persistResult.insertedCount,
+          'Total jobs:',
+          persistResult.store.jobs.length,
+        );
+      }
     }
 
     return results;

@@ -303,7 +303,7 @@
 
       <section class="content">
         <aside class="panel">
-          <h2>Filters</h2>
+          <h2>Controls</h2>
           <div class="field">
             <label for="company-search">Company Search</label>
             <input
@@ -341,9 +341,19 @@
               <option value="visited">Visited</option>
             </select>
           </div>
-          <div class="checkbox-row">
-            <input id="inserted-today" type="checkbox" />
-            <label for="inserted-today">Inserted Today Only</label>
+          <div class="field">
+            <label for="sort-mode">Priority Order</label>
+            <select id="sort-mode">
+              <option value="not-visited">Not Visited</option>
+              <option value="applicants">Applicant Count</option>
+              <option value="posted-hours">Posted Hours</option>
+              <option value="applicants-then-posted" selected>
+                Applicant Count, then Posted Hours
+              </option>
+              <option value="posted-then-applicants">
+                Posted Hours, then Applicant Count
+              </option>
+            </select>
           </div>
           <div class="actions">
             <button id="flush-all" class="danger" type="button">

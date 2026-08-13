@@ -8,7 +8,9 @@
       postedHoursMax: '9',
       applicantsMax: '',
       visitStatus: 'all',
-      insertedTodayOnly: false,
+    },
+    sort: {
+      mode: 'applicants-then-posted',
     },
     jobs: [],
   };
@@ -22,7 +24,7 @@
     postedHoursMax: document.getElementById('posted-hours-max'),
     applicantsMax: document.getElementById('applicants-max'),
     visitStatus: document.getElementById('visit-status'),
-    insertedTodayOnly: document.getElementById('inserted-today'),
+    sortMode: document.getElementById('sort-mode'),
     flushAll: document.getElementById('flush-all'),
     resetFilters: document.getElementById('reset-filters'),
     jobList: document.getElementById('job-list'),
@@ -74,6 +76,47 @@
     return Number.isNaN(value) ? null : value;
   }
 
+  function extractApplicantsCount(job) {
+    const directValue = Number(job.applicantsCount);
+    if (Number.isFinite(directValue)) {
+      return directValue;
+    }
+
+    const text = String(job.applicantsCountText || '')
+      .trim()
+      .toLowerCase();
+    if (!text) {
+      return null;
+    }
+
+    const match = text.match(/(\d[\d,]*)/);
+    if (!match) {
+      return null;
+    }
+
+    const parsed = Number.parseInt(match[1].replace(/,/g, ''), 10);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  function compareNullableNumberAsc(a, b) {
+    const aIsValid = Number.isFinite(a);
+    const bIsValid = Number.isFinite(b);
+
+    if (aIsValid && bIsValid) {
+      return a - b;
+    }
+
+    if (aIsValid && !bIsValid) {
+      return -1;
+    }
+
+    if (!aIsValid && bIsValid) {
+      return 1;
+    }
+
+    return 0;
+  }
+
   function applyFilters(jobs) {
     const search = state.filters.companySearch.toLowerCase().trim();
     const maxHours = Number(state.filters.postedHoursMax);
@@ -87,13 +130,6 @@
       const matchesCompany =
         !search || companyName.toLowerCase().includes(search);
       if (!matchesCompany) {
-        return false;
-      }
-
-      if (
-        state.filters.insertedTodayOnly &&
-        !isInsertedToday(job.timestampInserted)
-      ) {
         return false;
       }
 
@@ -117,9 +153,7 @@
       }
 
       if (hasApplicantsMax) {
-        const applicantsCount = Number(
-          job.applicantsCount || job.applicantsCountText || 0,
-        );
+        const applicantsCount = extractApplicantsCount(job);
         if (!Number.isFinite(applicantsCount)) {
           return false;
         }
@@ -131,6 +165,68 @@
 
       return true;
     });
+  }
+
+  function applySorting(jobs) {
+    const withIndex = jobs.map((job, index) => ({ job, index }));
+
+    withIndex.sort((left, right) => {
+      const leftJob = left.job;
+      const rightJob = right.job;
+
+      const sortSteps = [];
+      if (state.sort.mode === 'not-visited') {
+        sortSteps.push('notVisited');
+      }
+      if (state.sort.mode === 'applicants') {
+        sortSteps.push('applicants');
+      }
+      if (state.sort.mode === 'posted-hours') {
+        sortSteps.push('postedHours');
+      }
+      if (state.sort.mode === 'applicants-then-posted') {
+        sortSteps.push('applicants', 'postedHours');
+      }
+      if (state.sort.mode === 'posted-then-applicants') {
+        sortSteps.push('postedHours', 'applicants');
+      }
+
+      for (const step of sortSteps) {
+        if (step === 'notVisited') {
+          if (leftJob.isVisited !== rightJob.isVisited) {
+            return leftJob.isVisited ? 1 : -1;
+          }
+        }
+
+        if (step === 'applicants') {
+          const leftApplicants = extractApplicantsCount(leftJob);
+          const rightApplicants = extractApplicantsCount(rightJob);
+          const applicantsDiff = compareNullableNumberAsc(
+            leftApplicants,
+            rightApplicants,
+          );
+          if (applicantsDiff !== 0) {
+            return applicantsDiff;
+          }
+        }
+
+        if (step === 'postedHours') {
+          const leftPostedHours = extractPostedHours(leftJob.postedTimeText);
+          const rightPostedHours = extractPostedHours(rightJob.postedTimeText);
+          const postedHoursDiff = compareNullableNumberAsc(
+            leftPostedHours,
+            rightPostedHours,
+          );
+          if (postedHoursDiff !== 0) {
+            return postedHoursDiff;
+          }
+        }
+      }
+
+      return left.index - right.index;
+    });
+
+    return withIndex.map((entry) => entry.job);
   }
 
   function updateStats(jobs) {
@@ -153,11 +249,12 @@
 
   function renderJobs() {
     const filteredJobs = applyFilters(state.jobs);
+    const sortedJobs = applySorting(filteredJobs);
     updateStats(state.jobs);
 
     elements.jobList.innerHTML = '';
 
-    if (filteredJobs.length === 0) {
+    if (sortedJobs.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty';
       empty.textContent = 'No jobs match the current filters.';
@@ -165,7 +262,7 @@
       return;
     }
 
-    filteredJobs.forEach((job) => {
+    sortedJobs.forEach((job) => {
       const card = document.createElement('article');
       card.className = `job-card${job.isVisited ? ' visited' : ''}`;
 
@@ -248,7 +345,10 @@
     state.filters.postedHoursMax = elements.postedHoursMax.value;
     state.filters.applicantsMax = elements.applicantsMax.value;
     state.filters.visitStatus = elements.visitStatus.value;
-    state.filters.insertedTodayOnly = elements.insertedTodayOnly.checked;
+  }
+
+  function syncSortFromInputs() {
+    state.sort.mode = elements.sortMode.value;
   }
 
   function applyFilterStateToInputs() {
@@ -256,7 +356,10 @@
     elements.postedHoursMax.value = state.filters.postedHoursMax;
     elements.applicantsMax.value = state.filters.applicantsMax;
     elements.visitStatus.value = state.filters.visitStatus;
-    elements.insertedTodayOnly.checked = state.filters.insertedTodayOnly;
+  }
+
+  function applySortStateToInputs() {
+    elements.sortMode.value = state.sort.mode;
   }
 
   async function loadJobs(statusMessage) {
@@ -288,8 +391,8 @@
       renderJobs();
     });
 
-    elements.insertedTodayOnly.addEventListener('change', () => {
-      syncFiltersFromInputs();
+    elements.sortMode.addEventListener('change', () => {
+      syncSortFromInputs();
       renderJobs();
     });
 
@@ -299,9 +402,12 @@
         postedHoursMax: '9',
         applicantsMax: '',
         visitStatus: 'all',
-        insertedTodayOnly: false,
+      };
+      state.sort = {
+        mode: 'applicants-then-posted',
       };
       applyFilterStateToInputs();
+      applySortStateToInputs();
       renderJobs();
     });
 
@@ -313,6 +419,7 @@
 
   async function init() {
     applyFilterStateToInputs();
+    applySortStateToInputs();
     bindFilterEvents();
     await loadJobs();
 

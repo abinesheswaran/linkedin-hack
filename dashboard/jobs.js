@@ -12,6 +12,7 @@
     sort: {
       mode: 'applicants-then-posted',
     },
+    notInterestedCompanies: [],
     jobs: [],
   };
 
@@ -25,10 +26,36 @@
     applicantsMax: document.getElementById('applicants-max'),
     visitStatus: document.getElementById('visit-status'),
     sortMode: document.getElementById('sort-mode'),
+    notInterestedCompanyInput: document.getElementById(
+      'not-interested-company-input',
+    ),
+    notInterestedCompanyAdd: document.getElementById(
+      'not-interested-company-add',
+    ),
+    notInterestedCompanyList: document.getElementById(
+      'not-interested-company-list',
+    ),
     flushAll: document.getElementById('flush-all'),
     resetFilters: document.getElementById('reset-filters'),
     jobList: document.getElementById('job-list'),
   };
+
+  function normalizeCompanyName(value) {
+    return String(value || '')
+      .trim()
+      .toLowerCase();
+  }
+
+  function isCompanyNotInterested(companyName) {
+    const target = normalizeCompanyName(companyName);
+    if (!target) {
+      return false;
+    }
+
+    return state.notInterestedCompanies.some(
+      (name) => normalizeCompanyName(name) === target,
+    );
+  }
 
   function formatDate(value) {
     if (!value) {
@@ -251,6 +278,7 @@
     const filteredJobs = applyFilters(state.jobs);
     const sortedJobs = applySorting(filteredJobs);
     updateStats(state.jobs);
+    renderNotInterestedCompanies();
 
     elements.jobList.innerHTML = '';
 
@@ -311,6 +339,16 @@
       const actions = document.createElement('div');
       actions.className = 'job-actions';
 
+      const companyName = String(job.companyName || '').trim();
+      const companyBlocked = isCompanyNotInterested(companyName);
+
+      if (companyBlocked) {
+        const blockedPill = document.createElement('span');
+        blockedPill.className = 'pill';
+        blockedPill.textContent = 'Not interested company';
+        pillRow.appendChild(blockedPill);
+      }
+
       const openButton = document.createElement('button');
       openButton.className = 'primary';
       openButton.type = 'button';
@@ -332,12 +370,87 @@
       });
       actions.appendChild(deleteButton);
 
+      const toggleNotInterestedButton = document.createElement('button');
+      toggleNotInterestedButton.className = 'secondary';
+      toggleNotInterestedButton.type = 'button';
+      toggleNotInterestedButton.textContent = companyBlocked
+        ? 'Remove Not Interested'
+        : 'Add Not Interested';
+      toggleNotInterestedButton.disabled = !companyName;
+      toggleNotInterestedButton.addEventListener('click', async () => {
+        await toggleNotInterestedCompany(companyName);
+      });
+      actions.appendChild(toggleNotInterestedButton);
+
       card.appendChild(top);
       card.appendChild(pillRow);
       card.appendChild(meta);
       card.appendChild(actions);
       elements.jobList.appendChild(card);
     });
+  }
+
+  function renderNotInterestedCompanies() {
+    const list = elements.notInterestedCompanyList;
+    if (!list) {
+      return;
+    }
+
+    list.innerHTML = '';
+
+    state.notInterestedCompanies.forEach((companyName) => {
+      const item = document.createElement('li');
+      item.className = 'company-item';
+
+      const name = document.createElement('span');
+      name.textContent = companyName;
+
+      const removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'danger';
+      removeButton.textContent = 'Remove';
+      removeButton.setAttribute('data-remove-company', companyName);
+
+      item.appendChild(name);
+      item.appendChild(removeButton);
+      list.appendChild(item);
+    });
+  }
+
+  async function addNotInterestedCompanyFromInput() {
+    const value = String(elements.notInterestedCompanyInput.value || '').trim();
+    if (!value) {
+      return;
+    }
+
+    await storageModule.addNotInterestedCompany(value);
+    elements.notInterestedCompanyInput.value = '';
+    await loadJobs('Not interested company added.');
+  }
+
+  async function removeNotInterestedCompany(companyName) {
+    const value = String(companyName || '').trim();
+    if (!value) {
+      return;
+    }
+
+    await storageModule.removeNotInterestedCompany(value);
+    await loadJobs('Not interested company removed.');
+  }
+
+  async function toggleNotInterestedCompany(companyName) {
+    const value = String(companyName || '').trim();
+    if (!value) {
+      return;
+    }
+
+    if (isCompanyNotInterested(value)) {
+      await removeNotInterestedCompany(value);
+      return;
+    }
+
+    await storageModule.addNotInterestedCompany(value);
+    await loadJobs();
   }
 
   function syncFiltersFromInputs() {
@@ -363,7 +476,14 @@
   }
 
   async function loadJobs(statusMessage) {
-    state.jobs = await storageModule.getJobs();
+    const [jobs, uiState] = await Promise.all([
+      storageModule.getJobs(),
+      storageModule.getUiState(),
+    ]);
+    state.jobs = jobs;
+    state.notInterestedCompanies = Array.isArray(uiState.notInterestedCompanies)
+      ? uiState.notInterestedCompanies
+      : [];
     renderJobs();
 
     if (statusMessage) {
@@ -395,6 +515,39 @@
       syncSortFromInputs();
       renderJobs();
     });
+
+    elements.notInterestedCompanyAdd.addEventListener('click', async () => {
+      await addNotInterestedCompanyFromInput();
+    });
+
+    elements.notInterestedCompanyInput.addEventListener(
+      'keydown',
+      async (event) => {
+        if (event.key !== 'Enter') {
+          return;
+        }
+
+        event.preventDefault();
+        await addNotInterestedCompanyFromInput();
+      },
+    );
+
+    elements.notInterestedCompanyList.addEventListener(
+      'click',
+      async (event) => {
+        const target = event.target;
+        if (!target || !target.getAttribute) {
+          return;
+        }
+
+        const companyName = target.getAttribute('data-remove-company');
+        if (!companyName) {
+          return;
+        }
+
+        await removeNotInterestedCompany(companyName);
+      },
+    );
 
     elements.resetFilters.addEventListener('click', () => {
       state.filters = {

@@ -25,6 +25,7 @@ window.LinkedInScraper = window.LinkedInScraper || {};
       'StorageModule',
       'JobCardFilterService',
       'JobDescriptionBatchService',
+      'ScrapeOrchestrator',
     ];
 
     const missingKeys = requiredKeys.filter(

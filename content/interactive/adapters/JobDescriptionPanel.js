@@ -28,19 +28,165 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
       this.selectors.repostedBadge,
       panelElement,
     );
-    const postedTimeText = this.extractPostedTimeText(panelElement);
+    const postedMeta = this.extractPostedMeta(panelElement);
 
     return {
       companyName,
       applicantsCountText:
         applicantsCount === null ? '' : String(applicantsCount),
       applicantsCount,
-      isReposted: this.safeGetText(repostedElement)
-        .toLowerCase()
-        .includes('reposted'),
-      postedTimeText,
+      isReposted:
+        postedMeta.isReposted ||
+        this.safeGetText(repostedElement).toLowerCase().includes('reposted'),
+      postedTimeText: postedMeta.postedTimeText,
       url,
     };
+  }
+
+  extractPostedMeta(panelElement) {
+    const explicitSelector = this.selectors.postedTime;
+    if (explicitSelector) {
+      const explicitElement = this.safeQuery(explicitSelector, panelElement);
+      const explicitText = this.normalizePostedTimeText(
+        this.safeGetText(explicitElement),
+      );
+      if (explicitText) {
+        return {
+          postedTimeText: explicitText,
+          isReposted: /\breposted\b/i.test(this.safeGetText(explicitElement)),
+        };
+      }
+    }
+
+    const candidates = this.safeQueryAll('strong, span, p, li', panelElement)
+      .map((node, order) => {
+        const rawText = this.safeGetText(node);
+        const normalized = rawText.toLowerCase();
+
+        const hasTimeSignal =
+          normalized.includes('just now') ||
+          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\s*ago\b/.test(
+            normalized,
+          ) ||
+          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\b/.test(normalized);
+
+        if (!hasTimeSignal) {
+          return null;
+        }
+
+        const isLikelyInsightsText =
+          normalized.includes('candidates who clicked apply') ||
+          normalized.includes('in the past day') ||
+          normalized.includes('applicants') ||
+          normalized === 'total';
+
+        const cleanText = this.normalizePostedTimeText(rawText);
+        if (!cleanText) {
+          return null;
+        }
+
+        let score = 0;
+        if (/\breposted\b/i.test(normalized)) {
+          score += 10;
+        }
+        if (
+          /\b\d+\s*(minute|min|hour|hr|day|week|month)s?\s*ago\b/.test(
+            normalized,
+          )
+        ) {
+          score += 6;
+        }
+        if (/\bposted\b/i.test(normalized)) {
+          score += 3;
+        }
+        if (normalized.includes('ago') || normalized.includes('just now')) {
+          score += 2;
+        }
+        if (isLikelyInsightsText) {
+          score -= 8;
+        }
+
+        return {
+          order,
+          score,
+          rawText,
+          cleanText,
+          isReposted: /\breposted\b/i.test(normalized),
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (b.score !== a.score) {
+          return b.score - a.score;
+        }
+
+        return a.order - b.order;
+      });
+
+    const best = candidates[0];
+    if (!best) {
+      return {
+        postedTimeText: '',
+        isReposted: false,
+      };
+    }
+
+    return {
+      postedTimeText: best.cleanText,
+      isReposted: best.isReposted,
+    };
+  }
+
+  cleanPostedText(text) {
+    return String(text || '')
+      .replace(/\n/g, ' ')
+      .replace(/\bposted\b\s*/i, '')
+      .replace(/\breposted\b\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  normalizePostedTimeText(text) {
+    const cleanedText = this.cleanPostedText(text).toLowerCase();
+    if (!cleanedText) {
+      return '';
+    }
+
+    if (cleanedText.includes('just now')) {
+      return 'just now';
+    }
+
+    const agoMatch = cleanedText.match(
+      /(\d+)\s*(minute|min|hour|hr|day|week|month)s?\s*ago\b/,
+    );
+    if (agoMatch) {
+      const value = agoMatch[1];
+      const rawUnit = agoMatch[2];
+      const unitMap = {
+        min: 'minute',
+        minute: 'minute',
+        hr: 'hour',
+        hour: 'hour',
+        day: 'day',
+        week: 'week',
+        month: 'month',
+      };
+      const normalizedUnit = unitMap[rawUnit] || rawUnit;
+      const suffix = Number(value) === 1 ? '' : 's';
+      return `${value} ${normalizedUnit}${suffix} ago`;
+    }
+
+    const bareMatch = cleanedText.match(/(\d+)\s*(minute|min|hour|hr)s?\b/);
+    if (bareMatch) {
+      const value = bareMatch[1];
+      const rawUnit = bareMatch[2];
+      const unit =
+        rawUnit === 'hr' ? 'hour' : rawUnit === 'min' ? 'minute' : rawUnit;
+      const suffix = Number(value) === 1 ? '' : 's';
+      return `${value} ${unit}${suffix}`;
+    }
+
+    return '';
   }
 
   extractPostedTimeText(panelElement) {

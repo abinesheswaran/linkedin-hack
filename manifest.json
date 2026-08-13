@@ -23,6 +23,7 @@
         "content/business/data/StorageModule.js",
         "content/business/core/JobCardFilterService.js",
         "content/business/core/JobDescriptionBatchService.js",
+        "content/business/core/Orchestrator.js",
         "content/app/bootstrap.js"
       ],
       "run_at": "document_idle"

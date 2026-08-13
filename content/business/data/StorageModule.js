@@ -30,7 +30,13 @@ class StorageModule {
 
   normalizeStoreShape(store) {
     const safeStore = store && typeof store === 'object' ? store : {};
-    const jobs = Array.isArray(safeStore.jobs) ? safeStore.jobs : [];
+    const jobs = Array.isArray(safeStore.jobs)
+      ? safeStore.jobs.map((job) => ({
+          ...job,
+          isVisited: Boolean(job && job.isVisited),
+          visitedAt: job && job.visitedAt ? job.visitedAt : '',
+        }))
+      : [];
     const defaultUiState = this.getDefaultUiState();
     const safeUiState =
       safeStore.uiState && typeof safeStore.uiState === 'object'
@@ -159,6 +165,8 @@ class StorageModule {
       existingUrls.add(url);
       jobsToInsert.push({
         ...job,
+        isVisited: false,
+        visitedAt: '',
         timestampInserted: new Date().toISOString(),
       });
     });
@@ -191,6 +199,51 @@ class StorageModule {
     const nextStore = {
       ...currentStore,
       jobs: [],
+    };
+
+    await this.writeStore(nextStore);
+    return nextStore;
+  }
+
+  async deleteJobByUrl(url) {
+    const normalizedUrl = String(url || '').trim();
+    if (!normalizedUrl) {
+      return this.readStore();
+    }
+
+    const currentStore = await this.readStore();
+    const nextStore = {
+      ...currentStore,
+      jobs: (currentStore.jobs || []).filter(
+        (job) => String(job && job.url ? job.url : '').trim() !== normalizedUrl,
+      ),
+    };
+
+    await this.writeStore(nextStore);
+    return nextStore;
+  }
+
+  async markJobVisited(url) {
+    const normalizedUrl = String(url || '').trim();
+    if (!normalizedUrl) {
+      return this.readStore();
+    }
+
+    const currentStore = await this.readStore();
+    const nextStore = {
+      ...currentStore,
+      jobs: (currentStore.jobs || []).map((job) => {
+        const jobUrl = String(job && job.url ? job.url : '').trim();
+        if (jobUrl !== normalizedUrl) {
+          return job;
+        }
+
+        return {
+          ...job,
+          isVisited: true,
+          visitedAt: job.visitedAt || new Date().toISOString(),
+        };
+      }),
     };
 
     await this.writeStore(nextStore);
@@ -331,6 +384,18 @@ window.LinkedInScraper.resetScraperStore = async function resetScraperStore() {
   const storageModule = window.LinkedInScraper.getStorageModule();
   return storageModule.resetStore();
 };
+
+window.LinkedInScraper.deleteStoredJobByUrl =
+  async function deleteStoredJobByUrl(url) {
+    const storageModule = window.LinkedInScraper.getStorageModule();
+    return storageModule.deleteJobByUrl(url);
+  };
+
+window.LinkedInScraper.markStoredJobVisited =
+  async function markStoredJobVisited(url) {
+    const storageModule = window.LinkedInScraper.getStorageModule();
+    return storageModule.markJobVisited(url);
+  };
 
 window.LinkedInScraper.getScraperUiState = async function getScraperUiState() {
   const storageModule = window.LinkedInScraper.getStorageModule();

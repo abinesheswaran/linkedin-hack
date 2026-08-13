@@ -13,5 +13,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'PING') {
     sendResponse({ ok: true, source: 'background' });
+    return;
+  }
+
+  if (message.type === 'OPEN_JOBS_DASHBOARD') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('dashboard/jobs.html') });
+    sendResponse({ ok: true, source: 'background' });
   }
 });

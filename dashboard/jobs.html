@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Job Hunt Engine Dashboard</title>
+    <style>
+      :root {
+        --bg: #f3efe7;
+        --panel: #fffaf2;
+        --ink: #1f2937;
+        --muted: #5b6472;
+        --accent: #0f766e;
+        --accent-2: #b45309;
+        --danger: #b91c1c;
+        --line: rgba(31, 41, 55, 0.14);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: Georgia, 'Times New Roman', serif;
+        color: var(--ink);
+        background:
+          radial-gradient(
+            circle at top left,
+            rgba(15, 118, 110, 0.12),
+            transparent 28%
+          ),
+          radial-gradient(
+            circle at bottom right,
+            rgba(180, 83, 9, 0.12),
+            transparent 24%
+          ),
+          var(--bg);
+      }
+
+      .shell {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .hero {
+        background: linear-gradient(
+          145deg,
+          rgba(255, 250, 242, 0.96),
+          rgba(254, 243, 199, 0.85)
+        );
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 24px;
+        box-shadow: 0 16px 40px rgba(31, 41, 55, 0.08);
+      }
+
+      .hero h1 {
+        margin: 0 0 8px;
+        font-size: 32px;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px;
+        margin-top: 20px;
+      }
+
+      .stat-card,
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        box-shadow: 0 10px 24px rgba(31, 41, 55, 0.06);
+      }
+
+      .stat-card {
+        padding: 16px;
+      }
+
+      .stat-label {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 6px;
+      }
+
+      .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+      }
+
+      .content {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 18px;
+        margin-top: 20px;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+      .panel h2 {
+        margin: 0 0 14px;
+        font-size: 20px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+
+      .field label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      input,
+      select,
+      button {
+        font: inherit;
+      }
+
+      input,
+      select {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+      }
+
+      .checkbox-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 0;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        background: #fff;
+        color: var(--ink);
+        cursor: pointer;
+      }
+
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: transparent;
+      }
+      button.secondary {
+        background: #fff7ed;
+        color: var(--accent-2);
+      }
+      button.danger {
+        background: #fef2f2;
+        color: var(--danger);
+      }
+
+      .list-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .status-text {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .job-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .job-card {
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: #fff;
+      }
+
+      .job-card.visited {
+        opacity: 0.72;
+        background: #f8fafc;
+      }
+
+      .job-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: flex-start;
+      }
+
+      .job-title {
+        font-size: 17px;
+        margin: 0 0 4px;
+      }
+
+      .job-company {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+      }
+
+      .pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        font-size: 12px;
+      }
+
+      .pill.visited {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .pill.not-visited {
+        background: #fef3c7;
+        color: #92400e;
+      }
+
+      .job-meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .job-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .empty {
+        padding: 28px;
+        text-align: center;
+        color: var(--muted);
+        border: 1px dashed var(--line);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.6);
+      }
+
+      @media (max-width: 960px) {
+        .content {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <section class="hero">
+        <h1>Saved Jobs Dashboard</h1>
+        <p>
+          Review local storage jobs, focus on unvisited roles, and manage the
+          saved list without losing your filter state.
+        </p>
+        <div class="stats">
+          <div class="stat-card">
+            <span class="stat-label">Total Jobs</span
+            ><strong id="stat-total" class="stat-value">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Not Visited</span
+            ><strong id="stat-not-visited" class="stat-value">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Inserted Today</span
+            ><strong id="stat-today" class="stat-value">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="content">
+        <aside class="panel">
+          <h2>Filters</h2>
+          <div class="field">
+            <label for="company-search">Company Search</label>
+            <input
+              id="company-search"
+              type="text"
+              placeholder="Search company names"
+            />
+          </div>
+          <div class="field">
+            <label for="posted-hours-max">Max Posted Hours</label>
+            <input
+              id="posted-hours-max"
+              type="number"
+              min="0"
+              step="1"
+              value="9"
+              placeholder="e.g. 9"
+            />
+          </div>
+          <div class="field">
+            <label for="applicants-max">Applicants Count (<=)</label>
+            <input
+              id="applicants-max"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="e.g. 100"
+            />
+          </div>
+          <div class="field">
+            <label for="visit-status">Visited Status</label>
+            <select id="visit-status">
+              <option value="all">All jobs</option>
+              <option value="not-visited">Not visited</option>
+              <option value="visited">Visited</option>
+            </select>
+          </div>
+          <div class="checkbox-row">
+            <input id="inserted-today" type="checkbox" />
+            <label for="inserted-today">Inserted Today Only</label>
+          </div>
+          <div class="actions">
+            <button id="flush-all" class="danger" type="button">
+              Flush All Jobs
+            </button>
+            <button id="reset-filters" class="secondary" type="button">
+              Reset Filters
+            </button>
+          </div>
+        </aside>
+
+        <main class="panel">
+          <div class="list-head">
+            <h2>Jobs List</h2>
+            <div id="status-text" class="status-text">
+              Auto-refresh every 7 seconds.
+            </div>
+          </div>
+          <div id="job-list" class="job-list"></div>
+        </main>
+      </section>
+    </div>
+
+    <script src="../content/business/data/StorageModule.js"></script>
+    <script src="jobs.js"></script>
+  </body>
+</html>

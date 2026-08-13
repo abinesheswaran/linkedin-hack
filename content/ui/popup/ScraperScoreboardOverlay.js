@@ -159,6 +159,11 @@ class ScraperScoreboardOverlay {
       </div>
 
       <div class="jhe-controls">
+        <button id="jhe-open-dashboard-btn" type="button">Open Jobs Page</button>
+        <span></span>
+      </div>
+
+      <div class="jhe-controls">
         <button id="jhe-clear-storage-btn" type="button">Clear Storage</button>
         <button id="jhe-reset-app-btn" type="button">Reset App</button>
       </div>
@@ -316,6 +321,18 @@ class ScraperScoreboardOverlay {
     await this.refresh();
   }
 
+  onOpenDashboard() {
+    chrome.runtime.sendMessage({ type: 'OPEN_JOBS_DASHBOARD' }, () => {
+      const lastError = chrome.runtime && chrome.runtime.lastError;
+      if (lastError) {
+        this.setStatusText(`Could not open jobs page: ${lastError.message}`);
+        return;
+      }
+
+      this.setStatusText('Jobs page opened.');
+    });
+  }
+
   bindEvents() {
     const root = this.ensureRoot();
 
@@ -326,6 +343,12 @@ class ScraperScoreboardOverlay {
     root.querySelector('#jhe-stop-btn').addEventListener('click', () => {
       this.onStop();
     });
+
+    root
+      .querySelector('#jhe-open-dashboard-btn')
+      .addEventListener('click', () => {
+        this.onOpenDashboard();
+      });
 
     root
       .querySelector('#jhe-clear-storage-btn')

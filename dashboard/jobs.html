@@ -392,6 +392,14 @@
               <option value="all" selected>All Batches</option>
             </select>
           </div>
+          <div class="field">
+            <label for="job-ids-order-input">Job IDs (comma separated)</label>
+            <input
+              id="job-ids-order-input"
+              type="text"
+              placeholder="e.g. 123, 345, 122"
+            />
+          </div>
           <div class="actions">
             <button id="mark-all-visited" class="primary" type="button">
               Mark All Visited
@@ -401,6 +409,16 @@
             </button>
             <button id="reset-filters" class="secondary" type="button">
               Reset Filters
+            </button>
+            <button id="download-all-jobs" class="secondary" type="button">
+              Download All Jobs JSON
+            </button>
+            <button
+              id="download-not-visited-jobs"
+              class="secondary"
+              type="button"
+            >
+              Download Not Visited JSON
             </button>
           </div>
           <div class="field">

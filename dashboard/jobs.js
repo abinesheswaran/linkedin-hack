@@ -10,6 +10,7 @@
       applicantsMax: '',
       visitStatus: 'all',
       insertedTimeBatch: 'all',
+      jobIdsOrderInput: '',
     },
     sort: {
       mode: 'applicants-then-posted',
@@ -35,6 +36,7 @@
     visitStatus: document.getElementById('visit-status'),
     sortMode: document.getElementById('sort-mode'),
     insertedTimeBatch: document.getElementById('inserted-time-batch'),
+    jobIdsOrderInput: document.getElementById('job-ids-order-input'),
     notInterestedCompanyInput: document.getElementById(
       'not-interested-company-input',
     ),
@@ -45,6 +47,10 @@
       'not-interested-company-list',
     ),
     markAllVisited: document.getElementById('mark-all-visited'),
+    downloadAllJobs: document.getElementById('download-all-jobs'),
+    downloadNotVisitedJobs: document.getElementById(
+      'download-not-visited-jobs',
+    ),
     jobsPagePrev: document.getElementById('jobs-page-prev'),
     jobsPageNext: document.getElementById('jobs-page-next'),
     jobsPageStatus: document.getElementById('jobs-page-status'),
@@ -260,6 +266,66 @@
     };
   }
 
+  function parseJobIdsInput(value) {
+    return String(value || '')
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function getJobsByIdsInSameOrder(jobs, orderedJobIds) {
+    if (!Array.isArray(orderedJobIds) || orderedJobIds.length === 0) {
+      return [];
+    }
+
+    const jobMap = new Map();
+    (Array.isArray(jobs) ? jobs : []).forEach((job) => {
+      const jobId = String(job && job.jobId ? job.jobId : '').trim();
+      if (!jobId || jobMap.has(jobId)) {
+        return;
+      }
+
+      jobMap.set(jobId, job);
+    });
+
+    const selected = [];
+    orderedJobIds.forEach((jobId) => {
+      const matched = jobMap.get(jobId);
+      if (matched) {
+        selected.push(matched);
+      }
+    });
+
+    return selected;
+  }
+
+  function buildDisplayJobs() {
+    const selectedJobIds = parseJobIdsInput(state.filters.jobIdsOrderInput);
+    if (selectedJobIds.length > 0) {
+      return getJobsByIdsInSameOrder(state.jobs, selectedJobIds);
+    }
+
+    const filteredJobs = applyFilters(state.jobs);
+    return applySorting(filteredJobs);
+  }
+
+  function downloadJobsAsJson(fileNamePrefix, jobs) {
+    const safeJobs = Array.isArray(jobs) ? jobs : [];
+    const payload = JSON.stringify(safeJobs, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${fileNamePrefix}-${timestamp}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+
+    URL.revokeObjectURL(url);
+  }
+
   function applyFilters(jobs) {
     const search = state.filters.companySearch.toLowerCase().trim();
     const maxHours = Number(state.filters.postedHoursMax);
@@ -424,8 +490,7 @@
   }
 
   function renderJobs() {
-    const filteredJobs = applyFilters(state.jobs);
-    const sortedJobs = applySorting(filteredJobs);
+    const sortedJobs = buildDisplayJobs();
     updateStats(state.jobs);
     renderNotInterestedCompanies();
     const { pageItems } = getCurrentPageSlice(sortedJobs);
@@ -662,6 +727,7 @@
     state.filters.applicantsMax = elements.applicantsMax.value;
     state.filters.visitStatus = elements.visitStatus.value;
     state.filters.insertedTimeBatch = elements.insertedTimeBatch.value;
+    state.filters.jobIdsOrderInput = elements.jobIdsOrderInput.value;
     state.pagination.currentPage = 1;
   }
 
@@ -676,6 +742,7 @@
     elements.applicantsMax.value = state.filters.applicantsMax;
     elements.visitStatus.value = state.filters.visitStatus;
     elements.insertedTimeBatch.value = state.filters.insertedTimeBatch;
+    elements.jobIdsOrderInput.value = state.filters.jobIdsOrderInput;
   }
 
   function applySortStateToInputs() {
@@ -733,6 +800,11 @@
       renderJobs();
     });
 
+    elements.jobIdsOrderInput.addEventListener('input', () => {
+      syncFiltersFromInputs();
+      renderJobs();
+    });
+
     elements.sortMode.addEventListener('change', () => {
       syncSortFromInputs();
       renderJobs();
@@ -760,6 +832,18 @@
     elements.markAllVisited.addEventListener('click', async () => {
       await storageModule.markAllJobsVisited();
       await loadJobs('All jobs marked visited.');
+    });
+
+    elements.downloadAllJobs.addEventListener('click', () => {
+      downloadJobsAsJson('all-jobs', state.jobs);
+      elements.statusText.textContent = 'All jobs JSON download started.';
+    });
+
+    elements.downloadNotVisitedJobs.addEventListener('click', () => {
+      const notVisitedJobs = state.jobs.filter((job) => !job.isVisited);
+      downloadJobsAsJson('not-visited-jobs', notVisitedJobs);
+      elements.statusText.textContent =
+        'Not visited jobs JSON download started.';
     });
 
     elements.notInterestedCompanyAdd.addEventListener('click', async () => {
@@ -802,6 +886,7 @@
         applicantsMax: '',
         visitStatus: 'all',
         insertedTimeBatch: 'all',
+        jobIdsOrderInput: '',
       };
       state.sort = {
         mode: 'applicants-then-posted',

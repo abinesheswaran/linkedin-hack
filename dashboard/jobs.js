@@ -8,12 +8,14 @@
       postedHoursMax: '9',
       applicantsMax: '',
       visitStatus: 'all',
+      insertedTimeBatch: 'all',
     },
     sort: {
       mode: 'applicants-then-posted',
     },
     uniqueScrapedJobs: 0,
     notInterestedCompanies: [],
+    insertedTimeBatches: [],
     jobs: [],
   };
 
@@ -28,6 +30,7 @@
     applicantsMax: document.getElementById('applicants-max'),
     visitStatus: document.getElementById('visit-status'),
     sortMode: document.getElementById('sort-mode'),
+    insertedTimeBatch: document.getElementById('inserted-time-batch'),
     notInterestedCompanyInput: document.getElementById(
       'not-interested-company-input',
     ),
@@ -85,6 +88,78 @@
 
     const now = new Date();
     return date.toDateString() === now.toDateString();
+  }
+
+  function getInsertedTimeBatchLabel(value) {
+    const referenceDate = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(referenceDate.getTime())) {
+      return '';
+    }
+
+    const hours = referenceDate.getHours();
+    const period = hours >= 12 ? 'pm' : 'am';
+    const normalizedHour = hours % 12 || 12;
+    return `${normalizedHour}${period}`;
+  }
+
+  function normalizeInsertedTimeBatches(batches) {
+    if (!Array.isArray(batches)) {
+      return [];
+    }
+
+    return batches
+      .map((batch) => {
+        const timeInserted = String(
+          batch && batch.timeInserted ? batch.timeInserted : '',
+        )
+          .trim()
+          .toLowerCase();
+        if (!timeInserted) {
+          return null;
+        }
+
+        const jobIds = Array.isArray(batch && batch.jobIds)
+          ? batch.jobIds
+              .map((jobId) => String(jobId || '').trim())
+              .filter(Boolean)
+          : [];
+
+        return {
+          timeInserted,
+          jobIds: Array.from(new Set(jobIds)),
+        };
+      })
+      .filter(Boolean);
+  }
+
+  function deriveInsertedTimeBatches(jobs) {
+    const batchMap = new Map();
+
+    (Array.isArray(jobs) ? jobs : []).forEach((job) => {
+      if (!job || !job.timestampInserted) {
+        return;
+      }
+
+      const batchLabel = getInsertedTimeBatchLabel(job.timestampInserted);
+      if (!batchLabel) {
+        return;
+      }
+
+      const existingBatch = batchMap.get(batchLabel) || {
+        timeInserted: batchLabel,
+        jobIds: [],
+      };
+      const jobId = String(job.jobId || job.url || '').trim();
+      if (jobId) {
+        existingBatch.jobIds.push(jobId);
+      }
+      batchMap.set(batchLabel, existingBatch);
+    });
+
+    return Array.from(batchMap.values()).map((batch) => ({
+      timeInserted: batch.timeInserted,
+      jobIds: Array.from(new Set(batch.jobIds)),
+    }));
   }
 
   function extractPostedHours(postedTimeText) {
@@ -154,6 +229,9 @@
     const applicantsMax = Number(state.filters.applicantsMax);
     const hasApplicantsMax =
       Number.isFinite(applicantsMax) && applicantsMax > 0;
+    const selectedBatch = String(state.filters.insertedTimeBatch || 'all')
+      .trim()
+      .toLowerCase();
 
     return jobs.filter((job) => {
       const companyName = String(job.companyName || '');
@@ -169,6 +247,13 @@
 
       if (state.filters.visitStatus === 'not-visited' && job.isVisited) {
         return false;
+      }
+
+      if (selectedBatch !== 'all') {
+        const jobBatchLabel = getInsertedTimeBatchLabel(job.timestampInserted);
+        if (jobBatchLabel !== selectedBatch) {
+          return false;
+        }
       }
 
       if (hasMaxHours) {
@@ -437,6 +522,39 @@
     });
   }
 
+  function renderInsertedTimeBatchOptions() {
+    const select = elements.insertedTimeBatch;
+    if (!select) {
+      return;
+    }
+
+    const currentValue = state.filters.insertedTimeBatch || 'all';
+    const batches = state.insertedTimeBatches;
+
+    select.innerHTML = '';
+
+    const allOption = document.createElement('option');
+    allOption.value = 'all';
+    allOption.textContent = 'All Batches';
+    select.appendChild(allOption);
+
+    batches.forEach((batch) => {
+      const option = document.createElement('option');
+      option.value = batch.timeInserted;
+      option.textContent = batch.jobIds.length
+        ? `${batch.timeInserted} (${batch.jobIds.length})`
+        : batch.timeInserted;
+      select.appendChild(option);
+    });
+
+    const availableValues = new Set([
+      'all',
+      ...batches.map((batch) => batch.timeInserted),
+    ]);
+    select.value = availableValues.has(currentValue) ? currentValue : 'all';
+    state.filters.insertedTimeBatch = select.value;
+  }
+
   async function addNotInterestedCompanyFromInput() {
     const value = String(elements.notInterestedCompanyInput.value || '').trim();
     if (!value) {
@@ -478,6 +596,7 @@
     state.filters.postedHoursMax = elements.postedHoursMax.value;
     state.filters.applicantsMax = elements.applicantsMax.value;
     state.filters.visitStatus = elements.visitStatus.value;
+    state.filters.insertedTimeBatch = elements.insertedTimeBatch.value;
   }
 
   function syncSortFromInputs() {
@@ -489,6 +608,7 @@
     elements.postedHoursMax.value = state.filters.postedHoursMax;
     elements.applicantsMax.value = state.filters.applicantsMax;
     elements.visitStatus.value = state.filters.visitStatus;
+    elements.insertedTimeBatch.value = state.filters.insertedTimeBatch;
   }
 
   function applySortStateToInputs() {
@@ -505,6 +625,15 @@
     state.notInterestedCompanies = Array.isArray(uiState.notInterestedCompanies)
       ? uiState.notInterestedCompanies
       : [];
+    state.insertedTimeBatches = normalizeInsertedTimeBatches(
+      uiState.insertedTimeBatches,
+    );
+
+    if (state.insertedTimeBatches.length === 0) {
+      state.insertedTimeBatches = deriveInsertedTimeBatches(state.jobs);
+    }
+
+    renderInsertedTimeBatchOptions();
     renderJobs();
 
     if (statusMessage) {
@@ -528,6 +657,11 @@
     });
 
     elements.visitStatus.addEventListener('change', () => {
+      syncFiltersFromInputs();
+      renderJobs();
+    });
+
+    elements.insertedTimeBatch.addEventListener('change', () => {
       syncFiltersFromInputs();
       renderJobs();
     });
@@ -581,12 +715,14 @@
         postedHoursMax: '9',
         applicantsMax: '',
         visitStatus: 'all',
+        insertedTimeBatch: 'all',
       };
       state.sort = {
         mode: 'applicants-then-posted',
       };
       applyFilterStateToInputs();
       applySortStateToInputs();
+      renderInsertedTimeBatchOptions();
       renderJobs();
     });
 

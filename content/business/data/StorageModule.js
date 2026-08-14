@@ -15,11 +15,54 @@ class StorageModule {
       totalNextClicks: 0,
       totalPagesScraped: 0,
       totalUniqueScrapedJobs: 0,
+      insertedTimeBatches: [],
       cyclesCompleted: 0,
       currentCyclePagesScraped: 0,
       lastPageScrapedAt: '',
       isScraping: false,
     };
+  }
+
+  formatInsertedTimeBucket(value) {
+    const date = value instanceof Date ? value : new Date(value || Date.now());
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+
+    const hours = date.getHours();
+    const period = hours >= 12 ? 'pm' : 'am';
+    const normalizedHour = hours % 12 || 12;
+    return `${normalizedHour}${period}`;
+  }
+
+  normalizeInsertedTimeBatches(batches) {
+    if (!Array.isArray(batches)) {
+      return [];
+    }
+
+    return batches
+      .map((batch) => {
+        const timeInserted = String(
+          batch && batch.timeInserted ? batch.timeInserted : '',
+        )
+          .trim()
+          .toLowerCase();
+        if (!timeInserted) {
+          return null;
+        }
+
+        const jobIds = Array.isArray(batch && batch.jobIds)
+          ? batch.jobIds
+              .map((jobId) => String(jobId || '').trim())
+              .filter(Boolean)
+          : [];
+
+        return {
+          timeInserted,
+          jobIds: Array.from(new Set(jobIds)),
+        };
+      })
+      .filter(Boolean);
   }
 
   getDefaultStore() {
@@ -54,6 +97,9 @@ class StorageModule {
         )
           ? safeUiState.notInterestedCompanies
           : [],
+        insertedTimeBatches: this.normalizeInsertedTimeBatches(
+          safeUiState.insertedTimeBatches,
+        ),
       },
     };
   }
@@ -150,6 +196,8 @@ class StorageModule {
         .map((job) => String(job && job.url ? job.url : '').trim())
         .filter(Boolean),
     );
+    const batchTimestamp = new Date();
+    const batchLabel = this.formatInsertedTimeBucket(batchTimestamp);
 
     const jobsToInsert = [];
 
@@ -168,11 +216,41 @@ class StorageModule {
         ...job,
         isVisited: false,
         visitedAt: '',
-        timestampInserted: new Date().toISOString(),
+        timestampInserted: batchTimestamp.toISOString(),
       });
     });
 
     const currentUiState = currentStore.uiState || this.getDefaultUiState();
+    const existingBatches = this.normalizeInsertedTimeBatches(
+      currentUiState.insertedTimeBatches,
+    );
+    const insertedJobIds = jobsToInsert
+      .map((job) => String(job.jobId || job.url || '').trim())
+      .filter(Boolean);
+
+    let updatedBatches = existingBatches;
+    if (batchLabel && insertedJobIds.length > 0) {
+      const batchIndex = updatedBatches.findIndex(
+        (batch) => batch.timeInserted === batchLabel,
+      );
+
+      if (batchIndex >= 0) {
+        const existingBatch = updatedBatches[batchIndex];
+        updatedBatches = updatedBatches.slice();
+        updatedBatches[batchIndex] = {
+          timeInserted: batchLabel,
+          jobIds: Array.from(
+            new Set((existingBatch.jobIds || []).concat(insertedJobIds)),
+          ),
+        };
+      } else {
+        updatedBatches = updatedBatches.concat({
+          timeInserted: batchLabel,
+          jobIds: Array.from(new Set(insertedJobIds)),
+        });
+      }
+    }
+
     const updatedStore = {
       ...currentStore,
       jobs: existingJobs.concat(jobsToInsert),
@@ -181,6 +259,7 @@ class StorageModule {
         totalUniqueScrapedJobs:
           Number(currentUiState.totalUniqueScrapedJobs || 0) +
           jobsToInsert.length,
+        insertedTimeBatches: updatedBatches,
       },
     };
 
@@ -296,6 +375,9 @@ class StorageModule {
       notInterestedCompanies: Array.isArray(patchObject.notInterestedCompanies)
         ? patchObject.notInterestedCompanies
         : currentUiState.notInterestedCompanies,
+      insertedTimeBatches: Array.isArray(patchObject.insertedTimeBatches)
+        ? this.normalizeInsertedTimeBatches(patchObject.insertedTimeBatches)
+        : this.normalizeInsertedTimeBatches(currentUiState.insertedTimeBatches),
     };
 
     const nextStore = {

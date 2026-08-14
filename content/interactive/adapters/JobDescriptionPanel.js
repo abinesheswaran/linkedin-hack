@@ -96,20 +96,8 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
       }
     }
 
-    const metaElements = this.safeQueryAll('p, div', panelElement);
-    const headerMetaElement = metaElements.find((element) => {
-      const text = this.safeGetText(element);
-      const normalized = text.toLowerCase();
-
-      return (
-        text.includes('·') &&
-        (normalized.includes('ago') || normalized.includes('just now')) &&
-        !normalized.includes('similar jobs')
-      );
-    });
-
-    if (headerMetaElement) {
-      const rawMetaText = this.safeGetText(headerMetaElement);
+    const rawMetaText = this.extractAnchoredMetaText(panelElement);
+    if (rawMetaText) {
       const parts = rawMetaText.split('·');
       const timePart = parts.find((part) => {
         const normalizedPart = part.toLowerCase();
@@ -144,6 +132,22 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
         firstTimeElement ? this.safeGetText(firstTimeElement) : '',
       ),
     };
+  }
+
+  extractAnchoredMetaText(panelElement) {
+    const metaElements = this.safeQueryAll('p, div', panelElement);
+    const headerMetaElement = metaElements.find((element) => {
+      const text = this.safeGetText(element);
+      const normalized = text.toLowerCase();
+
+      return (
+        text.includes('·') &&
+        (normalized.includes('ago') || normalized.includes('just now')) &&
+        !normalized.includes('similar jobs')
+      );
+    });
+
+    return headerMetaElement ? this.safeGetText(headerMetaElement) : '';
   }
 
   cleanPostedText(text) {
@@ -321,43 +325,29 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
   }
 
   extractApplicantsCount(panelElement) {
-    const scope = panelElement || document;
-
-    // Strategy 1: Premium/Insights block with explicit heading text.
-    const h3Elements = this.safeQueryAll('h3', scope);
-    const targetH3 = h3Elements.find((h3) => {
-      const text = this.safeGetText(h3).toLowerCase();
-      return text.includes('candidates who clicked apply');
-    });
-
-    if (targetH3) {
-      const statsContainer = targetH3.nextElementSibling;
-      if (statsContainer) {
-        const numberSpan = this.safeQuery('span', statsContainer);
-        if (numberSpan) {
-          const parsed = Number.parseInt(this.safeGetText(numberSpan), 10);
-          if (!Number.isNaN(parsed)) {
-            return parsed;
-          }
-        }
-      }
+    const rawMetaText = this.extractAnchoredMetaText(panelElement);
+    if (!rawMetaText) {
+      return null;
     }
 
-    // Strategy 2: Generic fallback for text like "Over 100 applicants".
-    const allTextNodes = this.safeQueryAll('span, div, li', scope);
-    const fallbackNode = allTextNodes.find((element) => {
-      const text = this.safeGetText(element).toLowerCase();
-      return text.includes('applicants') && /\d/.test(text);
+    const parts = rawMetaText.split('·');
+    const applicantsPart = parts.find((part) => {
+      const normalizedPart = String(part || '').toLowerCase();
+      return normalizedPart.includes('clicked apply');
     });
 
-    if (fallbackNode) {
-      const match = this.safeGetText(fallbackNode).match(/(\d+)/);
-      if (match) {
-        const parsed = Number.parseInt(match[1], 10);
-        if (!Number.isNaN(parsed)) {
-          return parsed;
-        }
-      }
+    if (!applicantsPart) {
+      return null;
+    }
+
+    const match = String(applicantsPart).match(/(\d[\d,]*)/);
+    if (!match) {
+      return null;
+    }
+
+    const parsed = Number.parseInt(match[1].replace(/,/g, ''), 10);
+    if (!Number.isNaN(parsed)) {
+      return parsed;
     }
 
     return null;

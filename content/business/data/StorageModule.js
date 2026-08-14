@@ -258,6 +258,27 @@ class StorageModule {
     return nextStore;
   }
 
+  async markAllJobsVisited() {
+    const currentStore = await this.readStore();
+    const nextStore = {
+      ...currentStore,
+      jobs: (currentStore.jobs || []).map((job) => {
+        if (!job || typeof job !== 'object') {
+          return job;
+        }
+
+        return {
+          ...job,
+          isVisited: true,
+          visitedAt: job.visitedAt || new Date().toISOString(),
+        };
+      }),
+    };
+
+    await this.writeStore(nextStore);
+    return nextStore;
+  }
+
   async resetStore() {
     const defaultStore = this.getDefaultStore();
     await this.writeStore(defaultStore);

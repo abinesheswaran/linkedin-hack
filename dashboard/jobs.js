@@ -37,6 +37,7 @@
     notInterestedCompanyList: document.getElementById(
       'not-interested-company-list',
     ),
+    markAllVisited: document.getElementById('mark-all-visited'),
     flushAll: document.getElementById('flush-all'),
     resetFilters: document.getElementById('reset-filters'),
     jobList: document.getElementById('job-list'),
@@ -534,6 +535,11 @@
     elements.sortMode.addEventListener('change', () => {
       syncSortFromInputs();
       renderJobs();
+    });
+
+    elements.markAllVisited.addEventListener('click', async () => {
+      await storageModule.markAllJobsVisited();
+      await loadJobs('All jobs marked visited.');
     });
 
     elements.notInterestedCompanyAdd.addEventListener('click', async () => {

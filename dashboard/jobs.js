@@ -928,6 +928,13 @@
     });
 
     elements.flushAll.addEventListener('click', async () => {
+      const confirmed = window.confirm(
+        'Are you sure you want to flush all saved jobs? This cannot be undone.',
+      );
+      if (!confirmed) {
+        return;
+      }
+
       await storageModule.clearJobs();
       await loadJobs('All saved jobs cleared.');
     });

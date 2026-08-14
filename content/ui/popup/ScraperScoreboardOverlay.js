@@ -307,12 +307,28 @@ class ScraperScoreboardOverlay {
   }
 
   async onClearStorage() {
+    const confirmed = window.confirm(
+      'Are you sure you want to clear all stored jobs? This cannot be undone.',
+    );
+    if (!confirmed) {
+      this.setStatusText('Clear storage cancelled.');
+      return;
+    }
+
     await this.storageModule.clearJobs();
     this.setStatusText('Stored jobs cleared.');
     await this.refresh();
   }
 
   async onResetApp() {
+    const confirmed = window.confirm(
+      'Are you sure you want to reset the app? This will remove saved jobs and reset app state.',
+    );
+    if (!confirmed) {
+      this.setStatusText('Reset app cancelled.');
+      return;
+    }
+
     window.LinkedInScraper.stopScrapeLoop();
     await this.storageModule.resetStore();
 

@@ -54,6 +54,7 @@
     jobsPagePrev: document.getElementById('jobs-page-prev'),
     jobsPageNext: document.getElementById('jobs-page-next'),
     jobsPageStatus: document.getElementById('jobs-page-status'),
+    openCurrentPageJobs: document.getElementById('open-current-page-jobs'),
     flushAll: document.getElementById('flush-all'),
     resetFilters: document.getElementById('reset-filters'),
     jobList: document.getElementById('job-list'),
@@ -307,6 +308,12 @@
 
     const filteredJobs = applyFilters(state.jobs);
     return applySorting(filteredJobs);
+  }
+
+  function getCurrentPageJobs() {
+    const orderedJobs = buildDisplayJobs();
+    const { pageItems } = getCurrentPageSlice(orderedJobs);
+    return pageItems;
   }
 
   function downloadJobsAsJson(fileNamePrefix, jobs) {
@@ -832,6 +839,28 @@
     elements.markAllVisited.addEventListener('click', async () => {
       await storageModule.markAllJobsVisited();
       await loadJobs('All jobs marked visited.');
+    });
+
+    elements.openCurrentPageJobs.addEventListener('click', async () => {
+      const pageJobs = getCurrentPageJobs();
+      let openedCount = 0;
+
+      for (const job of pageJobs) {
+        const url = String(job && job.url ? job.url : '').trim();
+        if (!url) {
+          continue;
+        }
+
+        await storageModule.markJobVisited(url);
+        window.open(url, '_blank', 'noopener');
+        openedCount += 1;
+      }
+
+      await loadJobs(
+        openedCount > 0
+          ? `${openedCount} jobs opened from current page and marked visited.`
+          : 'No valid job links found on current page.',
+      );
     });
 
     elements.downloadAllJobs.addEventListener('click', () => {

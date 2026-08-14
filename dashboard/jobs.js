@@ -22,6 +22,7 @@
     pagination: {
       currentPage: 1,
     },
+    descriptionExpandedByJobKey: {},
   };
 
   const elements = {
@@ -310,6 +311,20 @@
     return applySorting(filteredJobs);
   }
 
+  function getJobKey(job) {
+    const jobId = String(job && job.jobId ? job.jobId : '').trim();
+    if (jobId) {
+      return `id:${jobId}`;
+    }
+
+    const url = String(job && job.url ? job.url : '').trim();
+    if (url) {
+      return `url:${url}`;
+    }
+
+    return '';
+  }
+
   function getCurrentPageJobs() {
     const orderedJobs = buildDisplayJobs();
     const { pageItems } = getCurrentPageSlice(orderedJobs);
@@ -562,6 +577,39 @@
       );
       meta.appendChild(createMetaRow('Job ID', job.jobId || '-'));
 
+      const descriptionHtml = String(job.aboutJobHtml || '').trim();
+      let descriptionContainer = null;
+      if (descriptionHtml) {
+        const jobKey = getJobKey(job);
+        const isExpanded =
+          Boolean(jobKey) && Boolean(state.descriptionExpandedByJobKey[jobKey]);
+
+        const descriptionToggle = document.createElement('button');
+        descriptionToggle.className = 'job-description-toggle';
+        descriptionToggle.type = 'button';
+        descriptionToggle.textContent = isExpanded
+          ? '▼ About Role'
+          : '▶ About Role';
+
+        descriptionContainer = document.createElement('div');
+        descriptionContainer.className = 'job-description-content';
+        descriptionContainer.hidden = !isExpanded;
+        descriptionContainer.innerHTML = descriptionHtml;
+
+        descriptionToggle.addEventListener('click', () => {
+          const nextHidden = !descriptionContainer.hidden;
+          descriptionContainer.hidden = nextHidden;
+          if (jobKey) {
+            state.descriptionExpandedByJobKey[jobKey] = !nextHidden;
+          }
+          descriptionToggle.textContent = nextHidden
+            ? '▶ About Role'
+            : '▼ About Role';
+        });
+
+        card.appendChild(descriptionToggle);
+      }
+
       const actions = document.createElement('div');
       actions.className = 'job-actions';
 
@@ -627,6 +675,9 @@
       card.appendChild(top);
       card.appendChild(pillRow);
       card.appendChild(meta);
+      if (descriptionContainer) {
+        card.appendChild(descriptionContainer);
+      }
       card.appendChild(actions);
       elements.jobList.appendChild(card);
     });

@@ -81,6 +81,7 @@ class JobDescriptionBatchService {
     }
 
     return [
+      details.roleName || '',
       details.companyName || '',
       details.postedTimeText || '',
       details.url || '',

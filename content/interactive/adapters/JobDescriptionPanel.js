@@ -22,6 +22,7 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
     }
 
     const roleName = this.extractRoleName(panelElement);
+    const aboutJobHtml = this.extractAboutJobHtml(panelElement);
     const companyName = this.extractCompanyName(panelElement);
     const applicantsCount = this.extractApplicantsCount(panelElement);
     const url = this.extractJobUrl(panelElement);
@@ -34,6 +35,7 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
 
     return {
       roleName,
+      aboutJobHtml,
       companyName,
       applicantsCountText:
         applicantsCount === null ? '' : String(applicantsCount),
@@ -45,6 +47,18 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
       url,
       linkedinPageUrl,
     };
+  }
+
+  extractAboutJobHtml(panelElement) {
+    const aboutSelector =
+      this.selectors.aboutJobDescription ||
+      'span[data-testid="expandable-text-box"]';
+    const aboutElement = this.safeQuery(aboutSelector, panelElement);
+    if (!aboutElement || typeof aboutElement.innerHTML !== 'string') {
+      return '';
+    }
+
+    return aboutElement.innerHTML.trim();
   }
 
   extractRoleName(panelElement) {

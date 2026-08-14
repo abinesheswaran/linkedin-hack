@@ -396,7 +396,8 @@
       if (hasApplicantsMax) {
         const applicantsCount = extractApplicantsCount(job);
         if (!Number.isFinite(applicantsCount)) {
-          return false;
+          // Treat "-" as high/unknown volume: allow only for broad caps (100+).
+          return applicantsMax >= 100;
         }
 
         if (applicantsCount > applicantsMax) {

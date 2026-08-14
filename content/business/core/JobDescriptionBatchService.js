@@ -84,6 +84,7 @@ class JobDescriptionBatchService {
       details.companyName || '',
       details.postedTimeText || '',
       details.url || '',
+      details.linkedinPageUrl || '',
       details.applicantsCountText || '',
       details.isReposted ? '1' : '0',
     ].join('|');

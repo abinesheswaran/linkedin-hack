@@ -33,7 +33,7 @@ class ScraperScoreboardOverlay {
     style.textContent = `
       #${this.rootId} {
         position: fixed;
-        top: 16px;
+        bottom: 16px;
         left: 16px;
         z-index: 2147483647;
         width: 320px;

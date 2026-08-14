@@ -360,6 +360,22 @@
       });
       actions.appendChild(openButton);
 
+      const openLinkedInPageButton = document.createElement('button');
+      openLinkedInPageButton.className = 'secondary';
+      openLinkedInPageButton.type = 'button';
+      openLinkedInPageButton.textContent = 'Open LinkedIn Page';
+      openLinkedInPageButton.disabled = !job.linkedinPageUrl;
+      openLinkedInPageButton.addEventListener('click', async () => {
+        if (!job.linkedinPageUrl) {
+          return;
+        }
+
+        await storageModule.markJobVisited(job.url);
+        window.open(job.linkedinPageUrl, '_blank', 'noopener');
+        await loadJobs('LinkedIn page opened.');
+      });
+      actions.appendChild(openLinkedInPageButton);
+
       const deleteButton = document.createElement('button');
       deleteButton.className = 'danger';
       deleteButton.type = 'button';

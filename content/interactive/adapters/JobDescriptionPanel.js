@@ -24,6 +24,7 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
     const companyName = this.extractCompanyName(panelElement);
     const applicantsCount = this.extractApplicantsCount(panelElement);
     const url = this.extractJobUrl(panelElement);
+    const linkedinPageUrl = this.extractCurrentLinkedInPageUrl();
     const repostedElement = this.safeQuery(
       this.selectors.repostedBadge,
       panelElement,
@@ -40,7 +41,16 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
         this.safeGetText(repostedElement).toLowerCase().includes('reposted'),
       postedTimeText: postedMeta.postedTimeText,
       url,
+      linkedinPageUrl,
     };
+  }
+
+  extractCurrentLinkedInPageUrl() {
+    try {
+      return String(window.location.href || '').trim();
+    } catch {
+      return '';
+    }
   }
 
   extractPostedMeta(panelElement) {

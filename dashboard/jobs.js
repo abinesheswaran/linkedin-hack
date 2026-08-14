@@ -532,8 +532,8 @@
       company.className = 'job-company';
       company.textContent = job.companyName || '-';
 
-      headingWrap.appendChild(title);
       headingWrap.appendChild(company);
+      headingWrap.appendChild(title);
       top.appendChild(headingWrap);
 
       const pillRow = document.createElement('div');

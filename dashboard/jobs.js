@@ -1,6 +1,7 @@
 (function initJobsDashboard() {
   const storageModule = new window.LinkedInScraper.StorageModule();
   const refreshIntervalMs = 7000;
+  const pageSize = 5;
 
   const state = {
     filters: {
@@ -17,6 +18,9 @@
     notInterestedCompanies: [],
     insertedTimeBatches: [],
     jobs: [],
+    pagination: {
+      currentPage: 1,
+    },
   };
 
   const elements = {
@@ -41,6 +45,9 @@
       'not-interested-company-list',
     ),
     markAllVisited: document.getElementById('mark-all-visited'),
+    jobsPagePrev: document.getElementById('jobs-page-prev'),
+    jobsPageNext: document.getElementById('jobs-page-next'),
+    jobsPageStatus: document.getElementById('jobs-page-status'),
     flushAll: document.getElementById('flush-all'),
     resetFilters: document.getElementById('reset-filters'),
     jobList: document.getElementById('job-list'),
@@ -222,6 +229,37 @@
     return 0;
   }
 
+  function getTotalPages(totalItems) {
+    return Math.max(1, Math.ceil(Number(totalItems || 0) / pageSize));
+  }
+
+  function clampCurrentPage(totalItems) {
+    const totalPages = getTotalPages(totalItems);
+
+    if (state.pagination.currentPage > totalPages) {
+      state.pagination.currentPage = totalPages;
+    }
+
+    if (state.pagination.currentPage < 1) {
+      state.pagination.currentPage = 1;
+    }
+
+    return totalPages;
+  }
+
+  function getCurrentPageSlice(items) {
+    const totalPages = clampCurrentPage(items.length);
+    const startIndex = (state.pagination.currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+
+    return {
+      pageItems: items.slice(startIndex, endIndex),
+      totalPages,
+      startIndex,
+      endIndex: Math.min(endIndex, items.length),
+    };
+  }
+
   function applyFilters(jobs) {
     const search = state.filters.companySearch.toLowerCase().trim();
     const maxHours = Number(state.filters.postedHoursMax);
@@ -357,6 +395,28 @@
     elements.insertedToday.textContent = String(insertedTodayJobs);
   }
 
+  function renderPagination(totalItems) {
+    const totalPages = clampCurrentPage(totalItems);
+    const currentPage = state.pagination.currentPage;
+    const hasItems = totalItems > 0;
+    const startItem = hasItems ? (currentPage - 1) * pageSize + 1 : 0;
+    const endItem = hasItems ? Math.min(currentPage * pageSize, totalItems) : 0;
+
+    if (elements.jobsPageStatus) {
+      elements.jobsPageStatus.textContent = hasItems
+        ? `Page ${currentPage} of ${totalPages} | Showing ${startItem}-${endItem} of ${totalItems}`
+        : 'No jobs to show';
+    }
+
+    if (elements.jobsPagePrev) {
+      elements.jobsPagePrev.disabled = !hasItems || currentPage <= 1;
+    }
+
+    if (elements.jobsPageNext) {
+      elements.jobsPageNext.disabled = !hasItems || currentPage >= totalPages;
+    }
+  }
+
   function createMetaRow(label, value) {
     const wrapper = document.createElement('div');
     wrapper.textContent = `${label}: ${value}`;
@@ -368,18 +428,23 @@
     const sortedJobs = applySorting(filteredJobs);
     updateStats(state.jobs);
     renderNotInterestedCompanies();
+    const { pageItems } = getCurrentPageSlice(sortedJobs);
+    renderPagination(sortedJobs.length);
 
     elements.jobList.innerHTML = '';
 
-    if (sortedJobs.length === 0) {
+    if (pageItems.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'No jobs match the current filters.';
+      empty.textContent =
+        sortedJobs.length === 0
+          ? 'No jobs match the current filters.'
+          : 'No jobs on this page.';
       elements.jobList.appendChild(empty);
       return;
     }
 
-    sortedJobs.forEach((job) => {
+    pageItems.forEach((job) => {
       const card = document.createElement('article');
       card.className = `job-card${job.isVisited ? ' visited' : ''}`;
 
@@ -597,10 +662,12 @@
     state.filters.applicantsMax = elements.applicantsMax.value;
     state.filters.visitStatus = elements.visitStatus.value;
     state.filters.insertedTimeBatch = elements.insertedTimeBatch.value;
+    state.pagination.currentPage = 1;
   }
 
   function syncSortFromInputs() {
     state.sort.mode = elements.sortMode.value;
+    state.pagination.currentPage = 1;
   }
 
   function applyFilterStateToInputs() {
@@ -671,6 +738,25 @@
       renderJobs();
     });
 
+    elements.jobsPagePrev.addEventListener('click', () => {
+      state.pagination.currentPage = Math.max(
+        1,
+        state.pagination.currentPage - 1,
+      );
+      renderJobs();
+    });
+
+    elements.jobsPageNext.addEventListener('click', () => {
+      const totalPages = getTotalPages(
+        applySorting(applyFilters(state.jobs)).length,
+      );
+      state.pagination.currentPage = Math.min(
+        totalPages,
+        state.pagination.currentPage + 1,
+      );
+      renderJobs();
+    });
+
     elements.markAllVisited.addEventListener('click', async () => {
       await storageModule.markAllJobsVisited();
       await loadJobs('All jobs marked visited.');
@@ -720,6 +806,7 @@
       state.sort = {
         mode: 'applicants-then-posted',
       };
+      state.pagination.currentPage = 1;
       applyFilterStateToInputs();
       applySortStateToInputs();
       renderInsertedTimeBatchOptions();

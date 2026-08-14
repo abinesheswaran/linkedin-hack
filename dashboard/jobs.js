@@ -12,12 +12,14 @@
     sort: {
       mode: 'applicants-then-posted',
     },
+    uniqueScrapedJobs: 0,
     notInterestedCompanies: [],
     jobs: [],
   };
 
   const elements = {
     total: document.getElementById('stat-total'),
+    uniqueScraped: document.getElementById('stat-unique-scraped'),
     notVisited: document.getElementById('stat-not-visited'),
     insertedToday: document.getElementById('stat-today'),
     statusText: document.getElementById('status-text'),
@@ -264,6 +266,7 @@
     ).length;
 
     elements.total.textContent = String(totalJobs);
+    elements.uniqueScraped.textContent = String(state.uniqueScrapedJobs || 0);
     elements.notVisited.textContent = String(notVisitedJobs);
     elements.insertedToday.textContent = String(insertedTodayJobs);
   }
@@ -497,6 +500,7 @@
       storageModule.getUiState(),
     ]);
     state.jobs = jobs;
+    state.uniqueScrapedJobs = Number(uiState.totalUniqueScrapedJobs || 0);
     state.notInterestedCompanies = Array.isArray(uiState.notInterestedCompanies)
       ? uiState.notInterestedCompanies
       : [];

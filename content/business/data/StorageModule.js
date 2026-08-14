@@ -14,6 +14,7 @@ class StorageModule {
       notInterestedCompanies: [],
       totalNextClicks: 0,
       totalPagesScraped: 0,
+      totalUniqueScrapedJobs: 0,
       cyclesCompleted: 0,
       currentCyclePagesScraped: 0,
       lastPageScrapedAt: '',
@@ -171,9 +172,16 @@ class StorageModule {
       });
     });
 
+    const currentUiState = currentStore.uiState || this.getDefaultUiState();
     const updatedStore = {
       ...currentStore,
       jobs: existingJobs.concat(jobsToInsert),
+      uiState: {
+        ...currentUiState,
+        totalUniqueScrapedJobs:
+          Number(currentUiState.totalUniqueScrapedJobs || 0) +
+          jobsToInsert.length,
+      },
     };
 
     await this.writeStore(updatedStore);

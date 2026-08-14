@@ -245,6 +245,18 @@ class JobDescriptionPanel extends window.LinkedInScraper.BaseDOMAdapter {
       return this.unwrapLinkedInSafetyUrl(externalApplyElement.href);
     }
 
+    const linkedInApplySelector =
+      this.selectors.linkedInApplyButton ||
+      'button[aria-label="LinkedIn Apply to this job"], a[aria-label="LinkedIn Apply to this job"]';
+    const linkedInApplyElement = this.safeQuery(
+      linkedInApplySelector,
+      panelElement,
+    );
+
+    if (linkedInApplyElement) {
+      return window.location.href;
+    }
+
     const easyApplySelector =
       this.selectors.easyApplyButton ||
       'button[aria-label*="Easy Apply" i], a[aria-label*="Easy Apply" i]';

@@ -240,11 +240,20 @@
   }
 
   async function openChromeTab(url) {
-    if (
-      typeof chrome === 'undefined' ||
-      !chrome.tabs ||
-      typeof chrome.tabs.create !== 'function'
-    ) {
+    if (typeof chrome === 'undefined') {
+      return false;
+    }
+
+    if (chrome.windows && typeof chrome.windows.create === 'function') {
+      return new Promise((resolve) => {
+        chrome.windows.create({ url }, () => {
+          const hasError = Boolean(chrome.runtime && chrome.runtime.lastError);
+          resolve(!hasError);
+        });
+      });
+    }
+
+    if (!chrome.tabs || typeof chrome.tabs.create !== 'function') {
       return false;
     }
 

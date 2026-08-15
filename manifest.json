@@ -3,7 +3,7 @@
   "name": "Job Hunt Engine",
   "version": "0.1.0",
   "description": "LinkedIn job scraping adapters and pagination utilities.",
-  "permissions": ["storage", "activeTab", "scripting"],
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
   "background": {
     "service_worker": "background.js"
   },

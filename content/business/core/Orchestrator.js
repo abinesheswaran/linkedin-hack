@@ -57,9 +57,6 @@ class ScrapeOrchestrator {
   async run(filters, options) {
     const safeFilters = filters || {};
     const settings = options || {};
-    const maxPages = Number.isFinite(Number(settings.maxPages))
-      ? Number(settings.maxPages)
-      : Infinity;
 
     this.isRunning = true;
     this.currentPage = 1;
@@ -88,9 +85,7 @@ class ScrapeOrchestrator {
     };
 
     const allDescriptions = [];
-    let reachedLastPage = false;
-
-    while (this.isRunning && this.currentPage <= maxPages) {
+    if (this.isRunning) {
       const targets = this.filterService.getClickTargets(effectiveFilters);
 
       if (settings.debug) {
@@ -110,79 +105,9 @@ class ScrapeOrchestrator {
 
       allDescriptions.push(...pageDescriptions);
       await this.storageModule.recordPageScraped();
-
-      if (!this.isRunning) {
-        break;
-      }
-
-      if (this.linkedInAdapter.isLastPage()) {
-        reachedLastPage = true;
-        if (settings.debug) {
-          console.info(
-            '[LinkedInScraper] Last page reached at page',
-            this.currentPage,
-          );
-        }
-        break;
-      }
-
-      // After persisting page data, wait 3-5s (default) before pagination click.
-      const waitBeforeNextClickMs = this.randomDelayMs(
-        settings.minWaitBeforeNextClickMs,
-        settings.maxWaitBeforeNextClickMs,
-        3000,
-        5000,
-      );
-
-      if (settings.debug) {
-        console.info(
-          '[LinkedInScraper] Waiting before next click:',
-          waitBeforeNextClickMs,
-          'ms',
-        );
-      }
-
-      await this.delay(waitBeforeNextClickMs);
-
-      if (!this.isRunning) {
-        break;
-      }
-
-      const moved = await this.linkedInAdapter.clickNextPage();
-      if (!moved) {
-        if (settings.debug) {
-          console.warn(
-            '[LinkedInScraper] Could not move to next page. Stopping loop.',
-          );
-        }
-        break;
-      }
-
-      await this.storageModule.recordNextClick();
-
-      // After clicking next, wait 5-8s (default) for list and panel content to settle.
-      const waitAfterNextClickMs = this.randomDelayMs(
-        settings.minWaitAfterNextClickMs,
-        settings.maxWaitAfterNextClickMs,
-        5000,
-        8000,
-      );
-
-      if (settings.debug) {
-        console.info(
-          '[LinkedInScraper] Waiting after next click:',
-          waitAfterNextClickMs,
-          'ms',
-        );
-      }
-
-      await this.delay(waitAfterNextClickMs);
-      this.currentPage += 1;
     }
 
-    if (reachedLastPage) {
-      await this.storageModule.recordCycleCompleted();
-    }
+    await this.storageModule.recordCycleCompleted();
 
     await this.storageModule.markScrapeStopped();
 
@@ -219,4 +144,272 @@ window.LinkedInScraper.stopScrapeLoop = function stopScrapeLoop() {
 
   activeOrchestrator.stop();
   return true;
+};
+
+class PodPageWorker {
+  constructor(storageModule) {
+    this.storageModule =
+      storageModule || window.LinkedInScraper.getStorageModule();
+    this.hasStarted = false;
+  }
+
+  getPodContextFromUrl() {
+    let url;
+    try {
+      url = new URL(window.location.href);
+    } catch {
+      return null;
+    }
+
+    const podId = String(url.searchParams.get('scrapePodId') || '').trim();
+    const pageId = Number.parseInt(url.searchParams.get('podPageId'), 10);
+    const runId = String(url.searchParams.get('podRunId') || '').trim();
+    if (!podId || !Number.isFinite(pageId) || !runId) {
+      return null;
+    }
+
+    return { podId, pageId, runId };
+  }
+
+  hasNoResultsHeading() {
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3'));
+    const headingText = headings
+      .map((node) =>
+        String(node ? node.textContent : '')
+          .trim()
+          .toLowerCase(),
+      )
+      .filter(Boolean)
+      .join(' | ');
+
+    const hasNoResults =
+      headingText.includes('no results found') ||
+      headingText.includes('no matching jobs found') ||
+      headingText.includes('no jobs found') ||
+      headingText.includes('no results');
+
+    const jobCards = document.querySelectorAll(
+      '.jobs-search-results-list a[href*="/jobs/view/"], ul.jobs-search__results-list a[href*="/jobs/view/"], a.job-card-container__link[href*="/jobs/view/"]',
+    );
+    return hasNoResults && jobCards.length === 0;
+  }
+
+  async publishResult(result, context) {
+    await this.setChromeLocal({
+      [`podResult_${context.runId}`]: {
+        podId: context.podId,
+        pageId: context.pageId,
+        runId: context.runId,
+        result,
+        at: Date.now(),
+      },
+    });
+  }
+
+  getChromeLocalStorageArea() {
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.storage &&
+      chrome.storage.local &&
+      typeof chrome.storage.local.get === 'function' &&
+      typeof chrome.storage.local.set === 'function'
+    ) {
+      return chrome.storage.local;
+    }
+
+    return null;
+  }
+
+  async setChromeLocal(values) {
+    const storageArea = this.getChromeLocalStorageArea();
+    if (!storageArea) {
+      return false;
+    }
+
+    return new Promise((resolve) => {
+      storageArea.set(values, () => {
+        const hasError = Boolean(chrome.runtime && chrome.runtime.lastError);
+        resolve(!hasError);
+      });
+    });
+  }
+
+  async getChromeLocal(keys) {
+    const storageArea = this.getChromeLocalStorageArea();
+    if (!storageArea || typeof storageArea.get !== 'function') {
+      return {};
+    }
+
+    return new Promise((resolve) => {
+      storageArea.get(keys, (result) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          resolve({});
+          return;
+        }
+
+        resolve(result || {});
+      });
+    });
+  }
+
+  async delay(ms) {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  getCurrentJobCardCount(linkedInAdapter) {
+    if (linkedInAdapter && typeof linkedInAdapter.getJobCards === 'function') {
+      const cards = linkedInAdapter.getJobCards();
+      return Array.isArray(cards) ? cards.length : 0;
+    }
+
+    const selectors =
+      '.jobs-search-results-list a[href*="/jobs/view/"], ul.jobs-search__results-list a[href*="/jobs/view/"], a.job-card-container__link[href*="/jobs/view/"]';
+    return document.querySelectorAll(selectors).length;
+  }
+
+  async waitUntilJobPageReady(linkedInAdapter) {
+    const timeoutMs = 18000;
+    const intervalMs = 500;
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt <= timeoutMs) {
+      if (this.hasNoResultsHeading()) {
+        return true;
+      }
+
+      if (this.getCurrentJobCardCount(linkedInAdapter) > 0) {
+        return true;
+      }
+
+      await this.delay(intervalMs);
+    }
+
+    return (
+      this.hasNoResultsHeading() ||
+      this.getCurrentJobCardCount(linkedInAdapter) > 0
+    );
+  }
+
+  async waitForTargets(filterService, filters) {
+    const timeoutMs = 18000;
+    const intervalMs = 700;
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt <= timeoutMs) {
+      if (this.hasNoResultsHeading()) {
+        return [];
+      }
+
+      const targets = filterService.getClickTargets(filters);
+      if (Array.isArray(targets) && targets.length > 0) {
+        return targets;
+      }
+
+      await this.delay(intervalMs);
+    }
+
+    return filterService.getClickTargets(filters);
+  }
+
+  closeCurrentPodTab() {
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.runtime &&
+      typeof chrome.runtime.sendMessage === 'function'
+    ) {
+      chrome.runtime.sendMessage({ action: 'CLOSE_POD_TAB' });
+    }
+  }
+
+  async run() {
+    const context = this.getPodContextFromUrl();
+    if (!context || this.hasStarted) {
+      return false;
+    }
+
+    this.hasStarted = true;
+    try {
+      const linkedInAdapter = new window.LinkedInScraper.LinkedInAdapter();
+      const filterService = new window.LinkedInScraper.JobCardFilterService(
+        linkedInAdapter,
+      );
+      const descriptionBatchService =
+        new window.LinkedInScraper.JobDescriptionBatchService(linkedInAdapter);
+
+      const pageReady = await this.waitUntilJobPageReady(linkedInAdapter);
+      if (!pageReady) {
+        await this.publishResult('FAILED', context);
+        return false;
+      }
+
+      // Give LinkedIn a short settle window after first paint.
+      await this.delay(1500);
+
+      const localState = await this.getChromeLocal(['podFleetState']);
+      const podFleetState =
+        localState.podFleetState && typeof localState.podFleetState === 'object'
+          ? localState.podFleetState
+          : {};
+      const podPostedHoursRaw = Number.parseInt(
+        podFleetState.postedHoursLimit,
+        10,
+      );
+      const podPostedHoursLimit =
+        Number.isFinite(podPostedHoursRaw) && podPostedHoursRaw >= 0
+          ? podPostedHoursRaw
+          : 2;
+
+      const uiState = await this.storageModule.getUiState();
+      const filters = {
+        postedAt: podPostedHoursLimit,
+        companyNameNotIn: Array.isArray(uiState.notInterestedCompanies)
+          ? uiState.notInterestedCompanies
+          : [],
+      };
+
+      if (this.hasNoResultsHeading()) {
+        await this.publishResult('NO_RESULTS', context);
+        return true;
+      }
+
+      const targets = await this.waitForTargets(filterService, filters);
+      if (!Array.isArray(targets) || targets.length === 0) {
+        // Loaded page but no matching jobs under the active filters.
+        await this.publishResult('NO_RESULTS', context);
+        return true;
+      }
+
+      await descriptionBatchService.scrapeDescriptions(targets, {
+        minWaitAfterClickMs: 3,
+        maxWaitAfterClickMs: 5,
+        persistToStore: true,
+        filters,
+      });
+
+      await this.publishResult('FINISHED', context);
+      return true;
+    } catch (error) {
+      console.error('[LinkedInScraper] Pod page scrape failed', error);
+      await this.publishResult('FAILED', context);
+      return false;
+    } finally {
+      this.closeCurrentPodTab();
+    }
+  }
+}
+
+window.LinkedInScraper.__podPageWorker =
+  window.LinkedInScraper.__podPageWorker || null;
+
+window.LinkedInScraper.initPodPageWorker = function initPodPageWorker() {
+  if (window.LinkedInScraper.__podPageWorker) {
+    return window.LinkedInScraper.__podPageWorker;
+  }
+
+  const worker = new PodPageWorker();
+  window.LinkedInScraper.__podPageWorker = worker;
+  worker.run();
+  return worker;
 };

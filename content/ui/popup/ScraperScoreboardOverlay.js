@@ -149,7 +149,7 @@ class ScraperScoreboardOverlay {
 
       <div class="jhe-row"><span>Status</span><strong id="jhe-status-flag">Idle</strong></div>
       <div class="jhe-row"><span>Stored Jobs</span><strong id="jhe-job-count">0</strong></div>
-      <div class="jhe-row"><span>Unique Detail Pages Clicked</span><strong id="jhe-unique-scraped">0</strong></div>
+      <div class="jhe-row"><span>Detail Pages Clicked</span><strong id="jhe-unique-scraped">0</strong></div>
       <div class="jhe-row"><span>Cycles Done</span><strong id="jhe-cycles-done">0</strong></div>
       <div class="jhe-row"><span>Total Pages Scraped</span><strong id="jhe-pages-total">0</strong></div>
       <div class="jhe-row"><span>Last Scrape Time</span><strong id="jhe-last-scrape">-</strong></div>
@@ -214,7 +214,9 @@ class ScraperScoreboardOverlay {
     statusFlag.textContent = uiState.isScraping ? 'Running' : 'Idle';
     jobCountElement.textContent = String(jobCount || 0);
     uniqueScrapedElement.textContent = String(
-      Number(uiState.totalUniqueScrapedJobs || 0),
+      Number(
+        uiState.totalDetailPagesClicked || uiState.totalUniqueScrapedJobs || 0,
+      ),
     );
     cyclesDone.textContent = String(uiState.cyclesCompleted || 0);
     pagesTotal.textContent = String(uiState.totalPagesScraped || 0);

@@ -131,6 +131,7 @@ class JobDescriptionBatchService {
     );
 
     const results = [];
+    let clickedCount = 0;
 
     for (const target of safeTargets) {
       const card = this.resolveTargetCard(target, cards);
@@ -146,6 +147,7 @@ class JobDescriptionBatchService {
       if (!clicked) {
         continue;
       }
+      clickedCount += 1;
 
       const waitAfterClickMs = this.resolveWaitAfterClickMs(settings);
 
@@ -194,6 +196,10 @@ class JobDescriptionBatchService {
         jobId: target.jobId || card.extractJobId(),
         ...details,
       });
+    }
+
+    if (clickedCount > 0) {
+      await this.storageModule.recordDetailPageClicked(clickedCount);
     }
 
     if (settings.persistToStore !== false) {

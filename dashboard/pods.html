@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Job Hunt Engine Pod Control</title>
+    <style>
+      :root {
+        --bg: #f3efe7;
+        --panel: #fffaf2;
+        --ink: #1f2937;
+        --muted: #5b6472;
+        --accent: #0f766e;
+        --danger: #b91c1c;
+        --line: rgba(31, 41, 55, 0.14);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Georgia, 'Times New Roman', serif;
+        color: var(--ink);
+        background:
+          radial-gradient(
+            circle at top left,
+            rgba(15, 118, 110, 0.12),
+            transparent 28%
+          ),
+          radial-gradient(
+            circle at bottom right,
+            rgba(180, 83, 9, 0.12),
+            transparent 24%
+          ),
+          var(--bg);
+      }
+
+      .shell {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        box-shadow: 0 10px 24px rgba(31, 41, 55, 0.06);
+        padding: 18px;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+
+      input,
+      button {
+        font: inherit;
+      }
+
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        background: #fff;
+        color: var(--ink);
+        cursor: pointer;
+      }
+
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        border-color: transparent;
+      }
+
+      button.danger {
+        background: #fef2f2;
+        color: var(--danger);
+      }
+
+      .pod-grid {
+        margin-top: 12px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 10px;
+      }
+
+      .pod-card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        background: #fff;
+      }
+
+      .pod-card h3 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+
+      .pod-meta {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+
+      .pod-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+
+      .pod-pages {
+        margin-top: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .pod-page-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .pod-page-dot {
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        border: 1px solid rgba(31, 41, 55, 0.16);
+        background: #d1d5db;
+        color: var(--ink);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        user-select: none;
+        cursor: default;
+      }
+
+      .pod-page-dot[data-page-status='FINISHED'] {
+        background: #22c55e;
+        color: #fff;
+      }
+
+      .pod-page-dot[data-page-status='NO_RESULTS'] {
+        background: #dc2626;
+        color: #fff;
+      }
+
+      .pod-page-action {
+        border-radius: 10px;
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+
+      .pod-status-banner {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .top-links {
+        margin-bottom: 12px;
+      }
+
+      .top-links a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <section class="panel">
+        <div class="top-links">
+          <a href="jobs.html">Back To Jobs Dashboard</a>
+        </div>
+        <h1>Pod Control</h1>
+
+        <div class="field">
+          <label for="pod-linked-in-url">LinkedIn URL</label>
+          <input
+            id="pod-linked-in-url"
+            type="text"
+            placeholder="https://www.linkedin.com/jobs/search/?..."
+          />
+        </div>
+        <div class="field">
+          <label for="pod-posted-hours-limit">Posted Hours (<=)</label>
+          <input
+            id="pod-posted-hours-limit"
+            type="number"
+            min="0"
+            step="1"
+            value="2"
+          />
+        </div>
+        <div class="actions">
+          <button id="pod-kill-all-pods" class="danger" type="button">
+            Kill All Pods
+          </button>
+          <button id="pod-reset-all-pods" class="danger" type="button">
+            Reset All Pods
+          </button>
+          <button id="pod-reset-all-state" class="danger" type="button">
+            Flush All Data
+          </button>
+        </div>
+
+        <div id="pod-grid" class="pod-grid">
+          <article id="pod-card-1" class="pod-card">
+            <h3>Pod 1</h3>
+            <div id="pod-range-1" class="pod-meta">Pages: -</div>
+            <div id="pod-status-1" class="pod-meta">Status: IDLE</div>
+            <div class="pod-actions">
+              <button type="button" data-pod-start-all="pod_1" class="primary">
+                Start All
+              </button>
+            </div>
+            <div id="pod-pages-1" class="pod-pages"></div>
+          </article>
+
+          <article id="pod-card-2" class="pod-card">
+            <h3>Pod 2</h3>
+            <div id="pod-range-2" class="pod-meta">Pages: -</div>
+            <div id="pod-status-2" class="pod-meta">Status: IDLE</div>
+            <div class="pod-actions">
+              <button type="button" data-pod-start-all="pod_2" class="primary">
+                Start All
+              </button>
+            </div>
+            <div id="pod-pages-2" class="pod-pages"></div>
+          </article>
+
+          <article id="pod-card-3" class="pod-card">
+            <h3>Pod 3</h3>
+            <div id="pod-range-3" class="pod-meta">Pages: -</div>
+            <div id="pod-status-3" class="pod-meta">Status: IDLE</div>
+            <div class="pod-actions">
+              <button type="button" data-pod-start-all="pod_3" class="primary">
+                Start All
+              </button>
+            </div>
+            <div id="pod-pages-3" class="pod-pages"></div>
+          </article>
+
+          <article id="pod-card-4" class="pod-card">
+            <h3>Pod 4</h3>
+            <div id="pod-range-4" class="pod-meta">Pages: -</div>
+            <div id="pod-status-4" class="pod-meta">Status: IDLE</div>
+            <div class="pod-actions">
+              <button type="button" data-pod-start-all="pod_4" class="primary">
+                Start All
+              </button>
+            </div>
+            <div id="pod-pages-4" class="pod-pages"></div>
+          </article>
+
+          <article id="pod-card-5" class="pod-card">
+            <h3>Pod 5</h3>
+            <div id="pod-range-5" class="pod-meta">Pages: -</div>
+            <div id="pod-status-5" class="pod-meta">Status: IDLE</div>
+            <div class="pod-actions">
+              <button type="button" data-pod-start-all="pod_5" class="primary">
+                Start All
+              </button>
+            </div>
+            <div id="pod-pages-5" class="pod-pages"></div>
+          </article>
+        </div>
+
+        <div id="pod-status-text" class="pod-status-banner">
+          Pod actions will appear here.
+        </div>
+      </section>
+    </div>
+
+    <script src="../content/business/data/StorageModule.js"></script>
+    <script src="pods.js"></script>
+  </body>
+</html>

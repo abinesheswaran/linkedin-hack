@@ -49,6 +49,7 @@ window.LinkedInScraper = window.LinkedInScraper || {};
       return new window.LinkedInScraper.LinkedInAdapter();
     };
 
+    window.LinkedInScraper.initPodPageWorker();
     window.LinkedInScraper.initScraperScoreboard();
 
     if (document && document.documentElement) {

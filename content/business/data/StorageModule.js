@@ -14,6 +14,7 @@ class StorageModule {
       notInterestedCompanies: [],
       totalNextClicks: 0,
       totalPagesScraped: 0,
+      totalDetailPagesClicked: 0,
       totalUniqueScrapedJobs: 0,
       insertedTimeBatches: [],
       cyclesCompleted: 0,
@@ -256,9 +257,6 @@ class StorageModule {
       jobs: existingJobs.concat(jobsToInsert),
       uiState: {
         ...currentUiState,
-        totalUniqueScrapedJobs:
-          Number(currentUiState.totalUniqueScrapedJobs || 0) +
-          jobsToInsert.length,
         insertedTimeBatches: updatedBatches,
       },
     };
@@ -454,6 +452,18 @@ class StorageModule {
     const uiState = await this.getUiState();
     return this.updateUiState({
       totalNextClicks: Number(uiState.totalNextClicks || 0) + 1,
+    });
+  }
+
+  async recordDetailPageClicked(count) {
+    const uiState = await this.getUiState();
+    const incrementRaw = Number.parseInt(count, 10);
+    const increment =
+      Number.isFinite(incrementRaw) && incrementRaw > 0 ? incrementRaw : 1;
+
+    return this.updateUiState({
+      totalDetailPagesClicked:
+        Number(uiState.totalDetailPagesClicked || 0) + increment,
     });
   }
 

@@ -50,7 +50,6 @@ window.LinkedInScraper = window.LinkedInScraper || {};
     };
 
     window.LinkedInScraper.initPodPageWorker();
-    window.LinkedInScraper.initScraperScoreboard();
 
     if (document && document.documentElement) {
       document.documentElement.setAttribute(

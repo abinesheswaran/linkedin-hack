@@ -749,8 +749,27 @@
     return pageItems;
   }
 
+  function stripHtml(value) {
+    if (typeof value !== 'string') return value;
+    return value
+      .replace(/<[^>]*>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeJobForExport(job) {
+    if (!job || typeof job !== 'object') return job;
+    const result = {};
+    for (const key of Object.keys(job)) {
+      result[key] = stripHtml(job[key]);
+    }
+    return result;
+  }
+
   function downloadJobsAsJson(fileNamePrefix, jobs) {
-    const safeJobs = Array.isArray(jobs) ? jobs : [];
+    const safeJobs = (Array.isArray(jobs) ? jobs : []).map(
+      normalizeJobForExport,
+    );
     const payload = JSON.stringify(safeJobs, null, 2);
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

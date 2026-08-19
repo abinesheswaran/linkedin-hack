@@ -331,6 +331,8 @@ class PodPageWorker {
 
     this.hasStarted = true;
     try {
+      await this.delay(5000);
+
       const linkedInAdapter = new window.LinkedInScraper.LinkedInAdapter();
       const filterService = new window.LinkedInScraper.JobCardFilterService(
         linkedInAdapter,

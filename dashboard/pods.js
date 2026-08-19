@@ -13,12 +13,16 @@
   const elements = {
     podLinkedInUrl: document.getElementById('pod-linked-in-url'),
     podPostedHoursLimit: document.getElementById('pod-posted-hours-limit'),
+    podScrapeAll: document.getElementById('pod-scrape-all'),
     podKillAllPods: document.getElementById('pod-kill-all-pods'),
     podResetAllPods: document.getElementById('pod-reset-all-pods'),
     podResetAllState: document.getElementById('pod-reset-all-state'),
     podGrid: document.getElementById('pod-grid'),
     podStatusText: document.getElementById('pod-status-text'),
   };
+
+  let scrapeAllRunning = false;
+  let scrapeAllCancelled = false;
 
   function getChromeLocalStorageArea() {
     if (
@@ -605,6 +609,87 @@
     setPodStatusText(`${podId}: started ${startedCount} page tabs.`);
   }
 
+  function isPodFullyDone(podFleetState, podId) {
+    const pod = podFleetState.pods[podId];
+    if (!pod) {
+      return true;
+    }
+
+    return pod.assignedPages.every((pageId) => {
+      const status = normalizePodPageStatus(pod.pageStates[String(pageId)]);
+      return status === 'FINISHED' || status === 'NO_RESULTS';
+    });
+  }
+
+  async function waitForPodToFinish(podId) {
+    return new Promise((resolve) => {
+      async function check() {
+        if (scrapeAllCancelled) {
+          resolve(false);
+          return;
+        }
+
+        const podFleetState = await loadPodFleetState();
+        if (isPodFullyDone(podFleetState, podId)) {
+          resolve(true);
+        } else {
+          setTimeout(check, 2000);
+        }
+      }
+
+      check();
+    });
+  }
+
+  async function scrapeAllPods() {
+    if (scrapeAllRunning) {
+      setPodStatusText('Scrape All is already running.');
+      return;
+    }
+
+    const podOrder = ['pod_1', 'pod_2', 'pod_3', 'pod_4', 'pod_5'];
+    scrapeAllRunning = true;
+    scrapeAllCancelled = false;
+
+    if (elements.podScrapeAll) {
+      elements.podScrapeAll.disabled = true;
+    }
+
+    for (const podId of podOrder) {
+      if (scrapeAllCancelled) {
+        break;
+      }
+
+      const podNum = podId.split('_')[1];
+      setPodStatusText(`Scrape All: starting Pod ${podNum}...`);
+      await startAllPagesForPod(podId);
+
+      if (scrapeAllCancelled) {
+        break;
+      }
+
+      setPodStatusText(`Scrape All: waiting for Pod ${podNum} to finish...`);
+      const completed = await waitForPodToFinish(podId);
+
+      if (!completed) {
+        break;
+      }
+
+      setPodStatusText(`Scrape All: Pod ${podNum} done.`);
+    }
+
+    scrapeAllRunning = false;
+    if (elements.podScrapeAll) {
+      elements.podScrapeAll.disabled = false;
+    }
+
+    if (!scrapeAllCancelled) {
+      setPodStatusText('Scrape All: all pods completed!');
+    } else {
+      setPodStatusText('Scrape All: cancelled.');
+    }
+  }
+
   async function resetPodPage(podId, pageId) {
     const parsedPage = Number.parseInt(pageId, 10);
     if (!Number.isFinite(parsedPage)) {
@@ -632,6 +717,7 @@
   }
 
   async function killAllPodTabs() {
+    scrapeAllCancelled = true;
     const podFleetState = await loadPodFleetState();
     await closeChromeTabsByPodFilter(() => true);
 
@@ -785,6 +871,12 @@
     if (elements.podPostedHoursLimit) {
       elements.podPostedHoursLimit.addEventListener('change', async () => {
         await savePodPostedHoursLimit();
+      });
+    }
+
+    if (elements.podScrapeAll) {
+      elements.podScrapeAll.addEventListener('click', async () => {
+        await scrapeAllPods();
       });
     }
 
